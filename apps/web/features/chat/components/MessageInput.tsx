@@ -1,19 +1,36 @@
+// understood
 interface MessageInputProps {
-    messageText: string;
-    setMessageText: (val: string) => void;
-    onSendMessage: (e: React.FormEvent) => void;
+    value: string;
+    onChange: (val: string) => void;
+    onSend: (text: string) => void;
 }
 
-export function MessageInput({ messageText, setMessageText, onSendMessage }: MessageInputProps) {
+
+export function MessageInput({ value, onChange, onSend }: MessageInputProps) {
+    const trimmedValue = value.trim();
+    const canSend = trimmedValue.length > 0;
+    // child manages form submit lifecycle so parent never needs to touch preventDefault
+    const handleSubmit = (e: React.SubmitEvent) => {
+        // prevents page refresh (reload)
+        e.preventDefault();
+        // prevent sending empty or whitespace-only messages
+        if (!canSend) {
+            return;
+        }
+        onSend(trimmedValue);
+    }
+
     return (
-        <form onSubmit={onSendMessage}>
+        <form onSubmit={handleSubmit}>
             <input
                 type="text"
-                value={messageText}
-                onChange={(e) => setMessageText(e.target.value)}
+                // screen reader accessibility
+                aria-label="Chat message input"
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
                 placeholder="Type a message..."
             />
-            <button type="submit">Send</button>
+            <button type="submit" disabled={!canSend}>Send</button>
         </form>
     );
 }

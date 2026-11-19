@@ -1,8 +1,21 @@
 import { useState, useCallback } from "react";
 import { apiClient } from "../../../lib/apiClient";
+import { ChatMessage } from "../types";
+
+// export interface ChatMessage {
+//     id: string;
+//     content: string;
+//     createdAt: string;
+//     senderId: string;
+//     sender: {
+//         id: string;
+//         username: string;
+//         avatarUrl: string | null;
+//     }
+// }
 
 export function useMessages() {
-    const [messages, setMessages] = useState<any[]>([]);
+    const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [messageText, setMessageText] = useState<string>("");
 
     // fetch message history for the selected conversation

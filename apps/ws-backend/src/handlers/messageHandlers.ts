@@ -52,6 +52,7 @@ export async function handleSendMessage(userId: string, payload: SendMessagePayl
             include: {
                 sender: {
                     select: {
+                        id: true,
                         username: true,
                         avatarType: true,
                         avatarUrl: true,
@@ -157,6 +158,7 @@ export async function handleEditMessage(userId: string, payload: EditMessagePayl
         include: {
             sender: {
                 select: {
+                    id: true,
                     username: true,
                     avatarType: true,
                     avatarUrl: true,

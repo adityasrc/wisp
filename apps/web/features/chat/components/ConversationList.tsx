@@ -1,7 +1,9 @@
+import type { Conversation } from "../types";
+
 interface ConversationListProps {
-    conversations: any[];
+    conversations: Conversation[];
     selectedConversationId?: string;
-    onSelectConversation: (convo: any) => void;
+    onSelectConversation: (convo: Conversation) => void;
 }
 
 export function ConversationList({

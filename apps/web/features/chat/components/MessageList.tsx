@@ -1,6 +1,8 @@
+import { ChatMessage } from "../types";
+
 interface MessageListProps {
-    messages: any[];
-    currentUserId?: string;
+    messages: ChatMessage[];
+    currentUserId: string;
 }
 
 export function MessageList({ messages, currentUserId }: MessageListProps) {
@@ -10,8 +12,8 @@ export function MessageList({ messages, currentUserId }: MessageListProps) {
 
     return (
         <div>
-            {messages.map((msg) => {
-                const isMe = msg.sender?.id === currentUserId;
+            {messages.map((msg, index) => {
+                const isMe = (msg.senderId || msg.sender?.id) === currentUserId;
                 return (
                     <div key={msg.id}>
                         <span>{isMe ? "You" : msg.sender?.username}: </span>

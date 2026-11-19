@@ -1,14 +1,15 @@
 import { useState, useCallback } from "react";
 import { apiClient } from "../../../lib/apiClient";
+import type { Conversation } from "../types";
 
 export function useConversations() {
-    const [conversations, setConversations] = useState<any[]>([]);
-    const [selectedConversation, setSelectedConversation] = useState<any>(null);
+    const [conversations, setConversations] = useState<Conversation[]>([]);
+    const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
 
     // load conversations list for sidebar
     const fetchConversation = useCallback(async () => {
         try {
-            const data = await apiClient("/api/v1/conversations");
+            const data = await apiClient<{ conversations: Conversation[] }>("/api/v1/conversations");
             setConversations(data.conversations || []);
         } catch (err) {
             console.error("Failed to fetch conversations", err);

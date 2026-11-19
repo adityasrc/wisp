@@ -8,6 +8,7 @@ interface UserSearchProps {
 export function UserSearch({ socket }: UserSearchProps) {
     const [searchQuery, setSearchQuery] = useState<string>("");
     const [searchResults, setSearchResults] = useState<any[]>([]);
+    const [sentUsernames, setSentUsernames] = useState<string[]>([]);
 
     // debounced user search to prevent hitting api on every single keystroke
     useEffect(() => {
@@ -35,10 +36,7 @@ export function UserSearch({ socket }: UserSearchProps) {
 
     // send friend request through websocket so receiver gets real-time notification
     const handleSendRequest = (username: string) => {
-        if (!socket) {
-            alert("Connecting to chat server, please wait...");
-            return;
-        }
+        if (!socket) return;
 
         socket.send(
             JSON.stringify({
@@ -49,13 +47,14 @@ export function UserSearch({ socket }: UserSearchProps) {
                 },
             })
         );
-        alert(`Request sent to @${username}!`);
+        setSentUsernames((prev) => [...prev, username]);
     };
 
     return (
         <div>
             <input
                 type="text"
+                aria-label="Search users"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Find someone talk to"
@@ -63,12 +62,20 @@ export function UserSearch({ socket }: UserSearchProps) {
             <br />
             {searchQuery.length > 2 &&
                 (searchResults.length > 0 ? (
-                    searchResults.map((user) => (
-                        <div key={user.id}>
-                            <div>{user.username}</div>
-                            <button onClick={() => handleSendRequest(user.username)}>Say Hi</button>
-                        </div>
-                    ))
+                    searchResults.map((user) => {
+                        const isSent = sentUsernames.includes(user.username);
+                        return (
+                            <div key={user.id}>
+                                <div>{user.username}</div>
+                                <button
+                                    disabled={!socket || isSent}
+                                    onClick={() => handleSendRequest(user.username)}
+                                >
+                                    {!socket ? "Connecting..." : isSent ? "Sent ✓" : "Say Hi"}
+                                </button>
+                            </div>
+                        );
+                    })
                 ) : (
                     "No results found"
                 ))}

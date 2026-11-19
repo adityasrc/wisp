@@ -1,1 +1,1 @@
-damnn building chat-app in this economy
+damnn a chat-app in this economy
