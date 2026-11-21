@@ -9,6 +9,7 @@ import { useRequests } from "../../features/requests/hooks/useRequests";
 import { ConversationList } from "../../features/chat/components/ConversationList";
 import { MessageList } from "../../features/chat/components/MessageList";
 import { MessageInput } from "../../features/chat/components/MessageInput";
+import { ChatHeader } from "../../features/chat/components/ChatHeader";
 import { RequestsList } from "../../features/requests/components/RequestsList";
 import { UserSearch } from "../../features/search/components/UserSearch";
 
@@ -55,7 +56,12 @@ export default function Chats() {
                 appendMessage(newMsg);
             }
             // update preview snippet in sidebar
-            updateLastMessage(newMsg.conversationId, newMsg.content);
+            updateLastMessage(newMsg.conversationId, {
+                id: newMsg.id,
+                content: newMsg.content,
+                createdAt: newMsg.createdAt,
+                senderId: newMsg.senderId,
+            });
         },
         onRequestReceived: (req) => {
             // someone sent us a request, show in incoming list
@@ -89,6 +95,15 @@ export default function Chats() {
         checkAuth();
     }, [router, fetchConversation, fetchIncomingRequests]);
 
+    const handleLogout = async () => {
+        try {
+            await apiClient("/api/v1/auth/logout", { method: "POST" });
+            router.push("/login");
+        } catch (err) {
+            console.error("Failed to logout", err);
+        }
+    };
+
     if (loading) {
         return <div>Loading...</div>;
     }
@@ -97,8 +112,25 @@ export default function Chats() {
         <div style={{ display: "flex", height: "100vh" }}>
             {/* Left Column: Sidebar */}
             <div style={{ width: "320px", borderRight: "1px solid #ccc", padding: "16px", overflowY: "auto" }}>
-                <div> Chats Page </div>
-                <div>@{user?.username}</div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div>
+                        <strong style={{ fontSize: "16px" }}>Wisp</strong>
+                        <div style={{ fontSize: "13px", color: "#666" }}>@{user?.username}</div>
+                    </div>
+                    <button
+                        onClick={handleLogout}
+                        style={{
+                            padding: "4px 8px",
+                            fontSize: "12px",
+                            cursor: "pointer",
+                            background: "#f0f0f0",
+                            border: "1px solid #ccc",
+                            borderRadius: "4px",
+                        }}
+                    >
+                        Logout
+                    </button>
+                </div>
                 <hr style={{ margin: "12px 0" }} />
 
                 {errorMessage && (
@@ -125,17 +157,19 @@ export default function Chats() {
                 />
             </div>
 
-            {/* Right Column: Active Chat Panel */}
-            <div style={{ flex: 1, padding: "16px", display: "flex", flexDirection: "column" }}>
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
                 {selectedConversation ? (
                     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-                        <div style={{ borderBottom: "1px solid #ccc", paddingBottom: "8px" }}>
-                            <h3>Active Chat: @{selectedConversation.partner?.username}</h3>
+                        <div style={{ height: "56px", borderBottom: "1px solid #e2e8f0", padding: "0 16px", display: "flex", alignItems: "center", flexShrink: 0 }}>
+                            <ChatHeader
+                                title={selectedConversation.partner?.username || "Chat"}
+                                avatarUrl={selectedConversation.partner?.avatarUrl || null}
+                            />
                         </div>
-                        <div style={{ flex: 1, overflowY: "auto", padding: "16px 0" }}>
+                        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "16px" }}>
                             <MessageList messages={messages} currentUserId={user?.id} />
                         </div>
-                        <div>
+                        <div style={{ padding: "16px", flexShrink: 0 }}>
                             <MessageInput
                                 value={messageText}
                                 onChange={setMessageText}

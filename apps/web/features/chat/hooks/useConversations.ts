@@ -1,6 +1,6 @@
 import { useState, useCallback } from "react";
 import { apiClient } from "../../../lib/apiClient";
-import type { Conversation } from "../types";
+import type { Conversation, LastMessagePreview } from "../types";
 
 export function useConversations() {
     const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -17,11 +17,11 @@ export function useConversations() {
     }, []);
 
     // update message preview snippet in sidebar when new message arrives
-    const updateLastMessage = useCallback((conversationId: string, content: string) => {
+    const updateLastMessage = useCallback((conversationId: string, lastMessage: LastMessagePreview) => {
         setConversations((prev) =>
             prev.map((convo) =>
                 convo.id === conversationId
-                    ? { ...convo, lastMessage: { content } }
+                    ? { ...convo, lastMessage, lastActivityAt: lastMessage.createdAt }
                     : convo
             )
         );
