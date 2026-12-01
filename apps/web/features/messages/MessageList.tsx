@@ -1,12 +1,11 @@
-import React from "react";
-import type { ChatMessage } from "../types";
+import { Fragment } from "react";
+import type { ChatMessage } from "./types";
 import { MessageRow } from "./MessageRow";
 import { DateSeparator } from "./DateSeparator";
-import { isSameDay } from "../../../lib/formatTime";
+import { isSameDay } from "../../lib/formatTime";
 
 interface MessageListProps {
     messages: ChatMessage[];
-    currentUserId?: string;
 }
 
 export function MessageList({ messages }: MessageListProps) {
@@ -21,16 +20,17 @@ export function MessageList({ messages }: MessageListProps) {
     return (
         <div className="flex flex-col gap-1">
             {messages.map((msg, index) => {
-                const prevMsg = index > 0 ? messages[index - 1] : null;
+                const prevMsg = messages[index - 1];
+                // show a date divider on the first message or whenever the calendar day changes
                 const showDateSeparator = !prevMsg || !isSameDay(msg.createdAt, prevMsg.createdAt);
 
                 return (
-                    <React.Fragment key={msg.id}>
+                    <Fragment key={msg.id}>
                         {showDateSeparator && (
                             <DateSeparator dateString={msg.createdAt} />
                         )}
                         <MessageRow message={msg} />
-                    </React.Fragment>
+                    </Fragment>
                 );
             })}
         </div>

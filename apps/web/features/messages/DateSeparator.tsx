@@ -1,4 +1,4 @@
-import { formatDateSeparator } from "../../../lib/formatTime";
+import { formatDateSeparator } from "../../lib/formatTime";
 
 interface DateSeparatorProps {
     dateString: string;

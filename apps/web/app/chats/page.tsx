@@ -3,13 +3,14 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiClient } from "../../lib/apiClient";
 import { useWebSocket } from "../../lib/websocket";
-import { useConversations } from "../../features/chat/hooks/useConversations";
-import { useMessages } from "../../features/chat/hooks/useMessages";
+import { useConversations } from "../../features/conversations/useConversations";
+import { useMessages } from "../../features/messages/useMessages";
 import { useRequests } from "../../features/requests/hooks/useRequests";
-import { ConversationList } from "../../features/chat/components/ConversationList";
-import { MessageList } from "../../features/chat/components/MessageList";
-import { MessageInput } from "../../features/chat/components/MessageInput";
-import { ChatHeader } from "../../features/chat/components/ChatHeader";
+import { ConversationList } from "../../features/conversations/ConversationList";
+import { getConversationTitle, getConversationAvatarUrl } from "../../features/conversations/utils";
+import { MessageList } from "../../features/messages/MessageList";
+import { MessageInput } from "../../features/messages/MessageInput";
+import { ChatHeader } from "../../features/messages/ChatHeader";
 import { RequestsList } from "../../features/requests/components/RequestsList";
 import { UserSearch } from "../../features/search/components/UserSearch";
 
@@ -162,12 +163,12 @@ export default function Chats() {
                     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
                         <div style={{ height: "56px", borderBottom: "1px solid #e2e8f0", padding: "0 16px", display: "flex", alignItems: "center", flexShrink: 0 }}>
                             <ChatHeader
-                                title={selectedConversation.partner?.username || "Chat"}
-                                avatarUrl={selectedConversation.partner?.avatarUrl || null}
+                                title={getConversationTitle(selectedConversation)}
+                                avatarUrl={getConversationAvatarUrl(selectedConversation)}
                             />
                         </div>
                         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "16px" }}>
-                            <MessageList messages={messages} currentUserId={user?.id} />
+                            <MessageList messages={messages} />
                         </div>
                         <div style={{ padding: "16px", flexShrink: 0 }}>
                             <MessageInput

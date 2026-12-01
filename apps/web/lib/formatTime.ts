@@ -1,9 +1,6 @@
-export function formatMessageTime(dateString: string): string {
-    const date = new Date(dateString);
-    if (isNaN(date.getTime())) {
-        return "";
-    }
-    return date.toLocaleString([], {
+// empty locale array tells browser to use user's own region format
+export function formatMessageDateTime(dateString: string): string {
+    return new Date(dateString).toLocaleString([], {
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -12,27 +9,16 @@ export function formatMessageTime(dateString: string): string {
     });
 }
 
+// formats full month name for date dividers between messages
 export function formatDateSeparator(dateString: string): string {
-    const date = new Date(dateString);
-    if (isNaN(date.getTime())) {
-        return "";
-    }
-    return date.toLocaleDateString([], {
+    return new Date(dateString).toLocaleDateString([], {
         day: "numeric",
         month: "long",
         year: "numeric",
     });
 }
 
+// toDateString strips hours and minutes so we only compare calendar days
 export function isSameDay(dateStr1: string, dateStr2: string): boolean {
-    const d1 = new Date(dateStr1);
-    const d2 = new Date(dateStr2);
-    if (isNaN(d1.getTime()) || isNaN(d2.getTime())) {
-        return false;
-    }
-    return (
-        d1.getFullYear() === d2.getFullYear() &&
-        d1.getMonth() === d2.getMonth() &&
-        d1.getDate() === d2.getDate()
-    );
+    return new Date(dateStr1).toDateString() === new Date(dateStr2).toDateString();
 }

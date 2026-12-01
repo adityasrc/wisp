@@ -1,6 +1,6 @@
 import { useState, useCallback } from "react";
-import { apiClient } from "../../../lib/apiClient";
-import { ChatMessage } from "../types";
+import { apiClient } from "../../lib/apiClient";
+import { ChatMessage } from "./types";
 
 
 export function useMessages() {

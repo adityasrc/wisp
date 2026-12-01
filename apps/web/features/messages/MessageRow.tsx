@@ -1,13 +1,13 @@
-import type { ChatMessage } from "../types";
-import { formatMessageTime } from "../../../lib/formatTime";
-import { Avatar } from "./Avatar";
+import type { ChatMessage } from "./types";
+import { formatMessageDateTime } from "../../lib/formatTime";
+import { Avatar } from "../../components/Avatar";
 
 export interface MessageRowProps {
     message: ChatMessage;
 }
 
 export function MessageRow({ message }: MessageRowProps) {
-    const formattedTime = formatMessageTime(message.createdAt);
+    const formattedTime = formatMessageDateTime(message.createdAt);
     const isEdited = message.updatedAt !== message.createdAt;
 
     return (
