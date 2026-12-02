@@ -84,7 +84,10 @@ export async function handleSendMessage(userId: string, payload: SendMessagePayl
 
     userManager.broadcastToUsers(recipientIds, {
         type: SERVER_EVENTS.MESSAGE_NEW,
-        payload: messageData,
+        payload: {
+            ...messageData,
+            tempId: payload.tempId,
+        }
     });
 
     // if conversation was dormant, notify members that it is now active

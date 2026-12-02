@@ -19,6 +19,8 @@ export interface ChatMessage {
     lifespan: MessageLifespan;
     expiresAt: string | null;
     sender: ChatSender;
+    tempId?: string;
+    status?: "sending" | "sent";
 }
 
 export interface LastMessagePreview {

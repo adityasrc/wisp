@@ -25,6 +25,7 @@ export const sendMessageSchema = z.object({
     conversationId: z.uuid("Invalid conversation ID"),
     content: z.string().min(1, "Message cannot be empty").max(2000, "Message cannot exceed 2000 characters").trim(),
     lifespan: z.enum(["NORMAL", "SENSITIVE"]).optional(),
+    tempId: z.string().min(1).max(64).optional(),
 });
 
 export const editWsMessageSchema = z.object({

@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import type { ChatMessage } from "./types";
 import { MessageRow } from "./MessageRow";
 import { DateSeparator } from "./DateSeparator";
@@ -9,6 +9,11 @@ interface MessageListProps {
 }
 
 export function MessageList({ messages }: MessageListProps) {
+    const bottomRef = useRef<HTMLDivElement | null>(null);
+    useEffect(() => {
+        bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, [messages]);
+
     if (messages.length === 0) {
         return (
             <div className="text-center text-slate-400 py-6 text-sm">
@@ -23,16 +28,21 @@ export function MessageList({ messages }: MessageListProps) {
                 const prevMsg = messages[index - 1];
                 // show a date divider on the first message or whenever the calendar day changes
                 const showDateSeparator = !prevMsg || !isSameDay(msg.createdAt, prevMsg.createdAt);
+                // group consecutive messages from the same sender sent within 5 minutes
+                const isWithinWindow = prevMsg ? new Date(msg.createdAt).getTime() - new Date(prevMsg.createdAt).getTime() < 5 * 60 * 1000 : false;
+                const isGrouped = Boolean(!showDateSeparator && prevMsg && prevMsg.senderId === msg.senderId && isWithinWindow);
+
 
                 return (
                     <Fragment key={msg.id}>
                         {showDateSeparator && (
                             <DateSeparator dateString={msg.createdAt} />
                         )}
-                        <MessageRow message={msg} />
+                        <MessageRow message={msg} isGrouped={isGrouped} />
                     </Fragment>
                 );
             })}
+            <div ref={bottomRef} />
         </div>
     );
 }

@@ -11,13 +11,14 @@ import { getConversationTitle, getConversationAvatarUrl } from "../../features/c
 import { MessageList } from "../../features/messages/MessageList";
 import { MessageInput } from "../../features/messages/MessageInput";
 import { ChatHeader } from "../../features/messages/ChatHeader";
+import type { ChatSender } from "../../features/messages/types";
 import { RequestsList } from "../../features/requests/components/RequestsList";
 import { UserSearch } from "../../features/search/components/UserSearch";
 
 export default function Chats() {
     const router = useRouter();
     const [loading, setLoading] = useState<boolean>(true);
-    const [user, setUser] = useState<any>(null);
+    const [user, setUser] = useState<ChatSender | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
     // sidebar conversation state and helpers
@@ -175,7 +176,9 @@ export default function Chats() {
                                 value={messageText}
                                 onChange={setMessageText}
                                 onSend={(text) => {
-                                    sendMessage(selectedConversation.id, socket, text);
+                                    if (user) {
+                                        sendMessage(selectedConversation.id, socket, text, user);
+                                    }
                                 }}
                             />
                         </div>
