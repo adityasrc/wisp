@@ -16,15 +16,16 @@ export function useConversations() {
         }
     }, []);
 
-    // update message preview snippet in sidebar when new message arrives
+    // move conversation to top and update its snippet when a new message arrives
     const updateLastMessage = useCallback((conversationId: string, lastMessage: LastMessagePreview) => {
-        setConversations((prev) =>
-            prev.map((convo) =>
-                convo.id === conversationId
-                    ? { ...convo, lastMessage, lastActivityAt: lastMessage.createdAt }
-                    : convo
-            )
-        );
+        setConversations((prev) => {
+            const target = prev.find((c) => c.id === conversationId);
+            if (!target) return prev;
+
+            const updated = { ...target, lastMessage, lastActivityAt: lastMessage.createdAt };
+            const others = prev.filter((c) => c.id !== conversationId);
+            return [updated, ...others];
+        });
     }, []);
 
     return {

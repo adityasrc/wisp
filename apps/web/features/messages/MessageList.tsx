@@ -6,15 +6,22 @@ import { isSameDay } from "../../lib/formatTime";
 
 interface MessageListProps {
     messages: ChatMessage[];
+    isLoading: boolean;
 }
 
-export function MessageList({ messages }: MessageListProps) {
+export function MessageList({ messages, isLoading }: MessageListProps) {
     const bottomRef = useRef<HTMLDivElement | null>(null);
     useEffect(() => {
         bottomRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages]);
-
-    if (messages.length === 0) {
+    if (isLoading && messages.length === 0) {
+        return (
+            <div className="text-center text-slate-400 py-6 text-sm">
+                Loading messages...
+            </div>
+        );
+    }
+    else if (messages.length === 0) {
         return (
             <div className="text-center text-slate-400 py-6 text-sm">
                 No messages yet. Say hi!

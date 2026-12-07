@@ -56,7 +56,7 @@ export default function Signup() {
                 <br></br><br></br>
                 <label htmlFor="password">Enter your password</label>
                 <br></br>
-                <input type="text" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="********" />
+                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="********" />
                 <br></br>
                 <br></br>
                 {error && <p>{error}</p>}

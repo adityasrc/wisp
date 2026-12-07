@@ -51,7 +51,7 @@ export default function Login() {
                 <br></br><br></br>
                 <label>Enter your password</label>
                 <br></br>
-                <input type="text" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="your-password" />
+                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="your-password" />
                 <br></br><br></br>
                 {error && <p>{error}</p>}
                 <button type="submit" disabled={loading}>{loading ? "Logging in..." : "Log in"}</button>

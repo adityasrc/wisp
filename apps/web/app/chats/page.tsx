@@ -21,6 +21,7 @@ export default function Chats() {
     const [user, setUser] = useState<ChatSender | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+
     // sidebar conversation state and helpers
     const {
         conversations,
@@ -32,13 +33,20 @@ export default function Chats() {
 
     // active chat messages and send handler
     const {
-        messages,
+        messagesByChat,
         messageText,
         setMessageText,
         fetchMessages,
         sendMessage,
         appendMessage,
+        loadingChatId,
     } = useMessages();
+
+    const activeMessages = selectedConversation
+        ? (messagesByChat[selectedConversation.id] ?? [])
+        : [];
+
+    const isLoadingMessages = selectedConversation != null && loadingChatId === selectedConversation.id;
 
     // friend requests hook, pass fetchConversation so accepting auto-updates chat list
     const {
@@ -53,10 +61,8 @@ export default function Chats() {
     const { socket } = useWebSocket({
         user,
         onMessageNew: (newMsg) => {
-            // append message only if it belongs to currently open chat
-            if (newMsg.conversationId === selectedConversation?.id) {
-                appendMessage(newMsg);
-            }
+            // save into that conversation's cache even if a different chat is currently open
+            appendMessage(newMsg);
             // update preview snippet in sidebar
             updateLastMessage(newMsg.conversationId, {
                 id: newMsg.id,
@@ -109,6 +115,7 @@ export default function Chats() {
     if (loading) {
         return <div>Loading...</div>;
     }
+
 
     return (
         <div style={{ display: "flex", height: "100vh" }}>
@@ -169,7 +176,7 @@ export default function Chats() {
                             />
                         </div>
                         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "16px" }}>
-                            <MessageList messages={messages} />
+                            <MessageList messages={activeMessages} isLoading={isLoadingMessages} />
                         </div>
                         <div style={{ padding: "16px", flexShrink: 0 }}>
                             <MessageInput
