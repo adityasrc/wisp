@@ -1,5 +1,5 @@
-import type { Conversation } from "../messages/types";
-import { getConversationTitle, getConversationAvatarUrl } from "./utils";
+import type { Conversation } from "../../lib/types";
+import { getConversationTitle, getConversationAvatarUrl } from "./conversationDisplay";
 import { Avatar } from "../../components/Avatar";
 
 interface ConversationListProps {

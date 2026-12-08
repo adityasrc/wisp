@@ -1,4 +1,4 @@
-import { IncomingRequest } from "../hooks/useRequests";
+import type { IncomingRequest } from "../../lib/types";
 
 interface RequestsListProps {
     requests: IncomingRequest[];

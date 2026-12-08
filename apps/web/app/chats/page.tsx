@@ -5,15 +5,15 @@ import { apiClient } from "../../lib/apiClient";
 import { useWebSocket } from "../../lib/websocket";
 import { useConversations } from "../../features/conversations/useConversations";
 import { useMessages } from "../../features/messages/useMessages";
-import { useRequests } from "../../features/requests/hooks/useRequests";
+import { useRequests } from "../../features/requests/useRequests";
 import { ConversationList } from "../../features/conversations/ConversationList";
-import { getConversationTitle, getConversationAvatarUrl } from "../../features/conversations/utils";
+import { getConversationTitle, getConversationAvatarUrl } from "../../features/conversations/conversationDisplay";
 import { MessageList } from "../../features/messages/MessageList";
 import { MessageInput } from "../../features/messages/MessageInput";
 import { ChatHeader } from "../../features/messages/ChatHeader";
-import type { ChatSender } from "../../features/messages/types";
-import { RequestsList } from "../../features/requests/components/RequestsList";
-import { UserSearch } from "../../features/search/components/UserSearch";
+import type { ChatMessage, ChatSender, Conversation } from "../../lib/types";
+import { RequestsList } from "../../features/requests/RequestsList";
+import { UserSearch } from "../../features/search/UserSearch";
 
 export default function Chats() {
     const router = useRouter();
@@ -21,9 +21,6 @@ export default function Chats() {
     const [user, setUser] = useState<ChatSender | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-
-
-    // sidebar conversation state and helpers
     const {
         conversations,
         selectedConversation,
@@ -32,14 +29,12 @@ export default function Chats() {
         updateLastMessage,
     } = useConversations();
 
-    // active chat messages and send handler
     const {
         messagesByChat,
         messageText,
         setMessageText,
         fetchMessages,
         sendMessage,
-        retryMessage,
         appendMessage,
         loadingChatId,
         hasMoreChat,
@@ -50,14 +45,12 @@ export default function Chats() {
     const hasMoreMessages = selectedConversation !== null && hasMoreChat[selectedConversation.id] === true;
     const isLoadingMore = selectedConversation !== null && loadingMoreChat === selectedConversation.id;
 
-
     const activeMessages = selectedConversation
         ? (messagesByChat[selectedConversation.id] ?? [])
         : [];
 
     const isLoadingMessages = selectedConversation != null && loadingChatId === selectedConversation.id;
 
-    // friend requests hook, pass fetchConversation so accepting auto-updates chat list
     const {
         incomingRequests,
         fetchIncomingRequests,
@@ -66,43 +59,48 @@ export default function Chats() {
         addIncomingRequest,
     } = useRequests(fetchConversation);
 
-    // real-time ws listeners wired to our hook actions
-    const { socket } = useWebSocket({
+    function handleNewMessage(message: ChatMessage) {
+        appendMessage(message);
+        updateLastMessage(message.conversationId, {
+            id: message.id,
+            content: message.content,
+            createdAt: message.createdAt,
+            senderId: message.senderId,
+        });
+    }
+
+    function handleRequestAccepted() {
+        fetchConversation();
+        fetchIncomingRequests();
+    }
+
+    function handleSocketError(error: string) {
+        setErrorMessage(error);
+        setTimeout(() => setErrorMessage(null), 4000);
+    }
+    function handleReconnect() {
+        fetchConversation();
+        fetchIncomingRequests();
+        if (selectedConversation) {
+            fetchMessages(selectedConversation.id, true);
+        }
+    }
+    const { socket, status } = useWebSocket({
         user,
-        onMessageNew: (newMsg) => {
-            // save into that conversation's cache even if a different chat is currently open
-            appendMessage(newMsg);
-            // update preview snippet in sidebar
-            updateLastMessage(newMsg.conversationId, {
-                id: newMsg.id,
-                content: newMsg.content,
-                createdAt: newMsg.createdAt,
-                senderId: newMsg.senderId,
-            });
-        },
-        onRequestReceived: (req) => {
-            // someone sent us a request, show in incoming list
-            addIncomingRequest(req);
-        },
-        onRequestAccepted: () => {
-            // request accepted, refresh both requests and conversation list
-            fetchConversation();
-            fetchIncomingRequests();
-        },
-        onError: (err) => {
-            setErrorMessage(err);
-            setTimeout(() => setErrorMessage(null), 4000);
-        },
+        onMessageNew: handleNewMessage,
+        onRequestReceived: addIncomingRequest,
+        onRequestAccepted: handleRequestAccepted,
+        onError: handleSocketError,
+        onReconnect: handleReconnect,
     });
 
-    // auth check on mount, redirect to login if session cookie is missing or invalid
     useEffect(() => {
         const checkAuth = async () => {
             try {
                 setLoading(true);
-                const data = await apiClient("/api/v1/users/me");
+                const data = await apiClient<{ user: ChatSender }>("/api/v1/users/me");
                 setUser(data.user);
-                // parallel fetch to avoid network waterfall
+
                 await Promise.all([fetchConversation(), fetchIncomingRequests()]);
                 setLoading(false);
             } catch {
@@ -121,14 +119,36 @@ export default function Chats() {
         }
     };
 
+    function handleSelectConversation(conversation: Conversation) {
+        setSelectedConversation(conversation);
+        fetchMessages(conversation.id);
+    }
+
+    function handleAcceptRequest(id: string) {
+        acceptRequest(id, socket);
+    }
+
+    function handleRejectRequest(id: string) {
+        rejectRequest(id, socket);
+    }
+
+    function handleLoadMore() {
+        if (selectedConversation) loadOlderMessages(selectedConversation.id);
+    }
+
+    function handleSend(text: string) {
+        if (user && selectedConversation) {
+            sendMessage(selectedConversation.id, socket, text, user);
+        }
+    }
+
     if (loading) {
         return <div>Loading...</div>;
     }
 
-
     return (
         <div style={{ display: "flex", height: "100vh" }}>
-            {/* Left Column: Sidebar */}
+
             <div style={{ width: "320px", borderRight: "1px solid #ccc", padding: "16px", overflowY: "auto" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <div>
@@ -161,21 +181,23 @@ export default function Chats() {
 
                 <RequestsList
                     requests={incomingRequests}
-                    onAccept={(id) => acceptRequest(id, socket)}
-                    onReject={(id) => rejectRequest(id, socket)}
+                    onAccept={handleAcceptRequest}
+                    onReject={handleRejectRequest}
                 />
 
                 <ConversationList
                     conversations={conversations}
                     selectedConversationId={selectedConversation?.id}
-                    onSelectConversation={(convo) => {
-                        setSelectedConversation(convo);
-                        fetchMessages(convo.id);
-                    }}
+                    onSelectConversation={handleSelectConversation}
                 />
             </div>
 
             <div style={{ flex: 1, display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
+                {status === "reconnecting" && (
+                    <div className="bg-amber-50 text-amber-800 border-b border-amber-200 px-4 py-1.5 text-xs text-center shrink-0">
+                        Connection lost. Reconnecting...
+                    </div>
+                )}
                 {selectedConversation ? (
                     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
                         <div style={{ height: "56px", borderBottom: "1px solid #e2e8f0", padding: "0 16px", display: "flex", alignItems: "center", flexShrink: 0 }}>
@@ -188,21 +210,16 @@ export default function Chats() {
                             <MessageList
                                 messages={activeMessages}
                                 isLoading={isLoadingMessages}
-                                onRetry={(msg) => retryMessage(msg, socket)}
                                 hasMore={hasMoreMessages}
                                 isLoadingMore={isLoadingMore}
-                                onLoadMore={() => loadOlderMessages(selectedConversation.id)}
+                                onLoadMore={handleLoadMore}
                             />
                         </div>
                         <div style={{ padding: "16px", flexShrink: 0 }}>
                             <MessageInput
                                 value={messageText}
                                 onChange={setMessageText}
-                                onSend={(text) => {
-                                    if (user) {
-                                        sendMessage(selectedConversation.id, socket, text, user);
-                                    }
-                                }}
+                                onSend={handleSend}
                             />
                         </div>
                     </div>

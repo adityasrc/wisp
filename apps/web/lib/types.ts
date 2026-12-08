@@ -20,7 +20,7 @@ export interface ChatMessage {
     expiresAt: string | null;
     sender: ChatSender;
     tempId?: string;
-    status?: "sending" | "sent" | "failed";
+    status?: "sending" | "sent";
 }
 
 export interface LastMessagePreview {
@@ -37,4 +37,14 @@ export interface Conversation {
     isDormant: boolean;
     partner: ChatSender | null;
     lastMessage: LastMessagePreview | null;
+}
+
+export interface IncomingRequest {
+    id: string;
+    message?: string | null;
+    createdAt: string;
+    sender: {
+        id: string;
+        username: string;
+    };
 }

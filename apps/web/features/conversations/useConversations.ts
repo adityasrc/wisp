@@ -1,6 +1,6 @@
 import { useState, useCallback } from "react";
 import { apiClient } from "../../lib/apiClient";
-import type { Conversation, LastMessagePreview } from "../messages/types";
+import type { Conversation, LastMessagePreview } from "../../lib/types";
 
 export function useConversations() {
     const [conversations, setConversations] = useState<Conversation[]>([]);

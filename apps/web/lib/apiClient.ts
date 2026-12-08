@@ -1,7 +1,7 @@
 const API_BASE_URL = "http://localhost:3001";
 
 // fetch wrapper to auto-attach cookies and handle json parsing
-export async function apiClient<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
+export async function apiClient<T = unknown>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const url = endpoint.startsWith("http") ? endpoint : `${API_BASE_URL}${endpoint}`;
     const response = await fetch(url, {
         ...options,

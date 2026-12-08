@@ -1,17 +1,7 @@
 import { useState, useCallback } from "react";
-import { apiClient } from "../../../lib/apiClient";
+import { apiClient } from "../../lib/apiClient";
+import type { IncomingRequest } from "../../lib/types";
 
-export interface IncomingRequest {
-    id: string;
-    message?: string | null;
-    createdAt: string;
-    sender: {
-        id: string;
-        username: string;
-    };
-}
-
-// onConversationCreated is called after accepting a request to refresh the sidebar chats
 export function useRequests(onConversationCreated?: () => void) {
     const [incomingRequests, setIncomingRequests] = useState<IncomingRequest[]>([]);
 

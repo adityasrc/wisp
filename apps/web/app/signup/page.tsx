@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
-import { useRouter } from 'next/navigation';
-
+import { useRouter } from "next/navigation";
 
 export default function Signup() {
     const router = useRouter();
@@ -11,7 +10,7 @@ export default function Signup() {
     const [error, setError] = useState("");
 
     const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
-        setLoading(true)
+        setLoading(true);
         setError("");
         e.preventDefault();
 
@@ -21,48 +20,59 @@ export default function Signup() {
                 credentials: "include",
                 headers: {
                     "Content-Type": "application/json",
-                }, body: JSON.stringify({
+                },
+                body: JSON.stringify({
                     username,
-                    password
-                })
-            })
+                    password,
+                }),
+            });
 
             const data = await response.json();
             if (response.ok) {
                 router.push("/chats");
             } else {
                 console.log(data.message);
-                setError(data.message)
+                setError(data.message);
             }
-
-        } catch (err) {
+        } catch {
             console.log("Signup Failed");
             setError("Something went wrong");
         } finally {
             setLoading(false);
         }
-
-    }
+    };
 
     return (
         <>
             <div>Signup Page</div>
-            <br></br>
+            <br />
 
             <form onSubmit={handleSubmit}>
                 <label htmlFor="username">Enter your username</label>
-                <br></br>
-                <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="ankurkashyap" />
-                <br></br><br></br>
+                <br />
+                <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="ankurkashyap"
+                />
+                <br />
+                <br />
                 <label htmlFor="password">Enter your password</label>
-                <br></br>
-                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="********" />
-                <br></br>
-                <br></br>
+                <br />
+                <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="********"
+                />
+                <br />
+                <br />
                 {error && <p>{error}</p>}
-                <button type="submit" disabled={loading}>{loading ? "Creating Account..." : "Sign up"}</button>
-
+                <button type="submit" disabled={loading}>
+                    {loading ? "Creating Account..." : "Sign up"}
+                </button>
             </form>
         </>
-    )
+    );
 }

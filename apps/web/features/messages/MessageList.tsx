@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef } from "react";
-import type { ChatMessage, Conversation } from "./types";
+import type { ChatMessage } from "../../lib/types";
 import { MessageRow } from "./MessageRow";
 import { DateSeparator } from "./DateSeparator";
 import { isSameDay } from "../../lib/formatTime";
@@ -7,13 +7,24 @@ import { isSameDay } from "../../lib/formatTime";
 interface MessageListProps {
     messages: ChatMessage[];
     isLoading: boolean;
-    onRetry: (message: ChatMessage) => void;
     hasMore: boolean;
     isLoadingMore: boolean;
     onLoadMore: () => void;
 }
 
-export function MessageList({ messages, isLoading, onRetry, hasMore, onLoadMore, isLoadingMore }: MessageListProps) {
+const FIVE_MINUTES_MS = 5 * 60 * 1000;
+
+function getMessageLayout(message: ChatMessage, previous?: ChatMessage) {
+    if (!previous || !isSameDay(message.createdAt, previous.createdAt)) {
+        return { showDateSeparator: true, isGrouped: false };
+    }
+
+    const elapsed = Date.parse(message.createdAt) - Date.parse(previous.createdAt);
+    const isGrouped = previous.senderId === message.senderId && elapsed < FIVE_MINUTES_MS;
+    return { showDateSeparator: false, isGrouped };
+}
+
+export function MessageList({ messages, isLoading, hasMore, onLoadMore, isLoadingMore }: MessageListProps) {
     const bottomRef = useRef<HTMLDivElement | null>(null);
     const lastMessageId = messages[messages.length - 1]?.id;
     useEffect(() => {
@@ -27,7 +38,7 @@ export function MessageList({ messages, isLoading, onRetry, hasMore, onLoadMore,
             </div>
         );
     }
-    else if (messages.length === 0) {
+    if (messages.length === 0) {
         return (
             <div className="text-center text-slate-400 py-6 text-sm">
                 No messages yet. Say hi!
@@ -48,20 +59,14 @@ export function MessageList({ messages, isLoading, onRetry, hasMore, onLoadMore,
                 </button>
             )}
             {messages.map((msg, index) => {
-                const prevMsg = messages[index - 1];
-                // show a date divider on the first message or whenever the calendar day changes
-                const showDateSeparator = !prevMsg || !isSameDay(msg.createdAt, prevMsg.createdAt);
-                // group consecutive messages from the same sender sent within 5 minutes
-                const isWithinWindow = prevMsg ? new Date(msg.createdAt).getTime() - new Date(prevMsg.createdAt).getTime() < 5 * 60 * 1000 : false;
-                const isGrouped = Boolean(!showDateSeparator && prevMsg && prevMsg.senderId === msg.senderId && isWithinWindow);
-
+                const { showDateSeparator, isGrouped } = getMessageLayout(msg, messages[index - 1]);
 
                 return (
                     <Fragment key={msg.id}>
                         {showDateSeparator && (
                             <DateSeparator dateString={msg.createdAt} />
                         )}
-                        <MessageRow message={msg} isGrouped={isGrouped} onRetry={onRetry} />
+                        <MessageRow message={msg} isGrouped={isGrouped} />
                     </Fragment>
                 );
             })}

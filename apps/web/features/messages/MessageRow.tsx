@@ -1,14 +1,13 @@
-import type { ChatMessage } from "./types";
+import type { ChatMessage } from "../../lib/types";
 import { formatMessageDateTime } from "../../lib/formatTime";
 import { Avatar } from "../../components/Avatar";
 
 export interface MessageRowProps {
     message: ChatMessage;
     isGrouped: boolean;
-    onRetry: (message: ChatMessage) => void;
 }
 
-export function MessageRow({ message, isGrouped, onRetry }: MessageRowProps) {
+export function MessageRow({ message, isGrouped }: MessageRowProps) {
     const formattedTime = formatMessageDateTime(message.createdAt);
     const isEdited = message.updatedAt !== message.createdAt;
 
@@ -40,18 +39,6 @@ export function MessageRow({ message, isGrouped, onRetry }: MessageRowProps) {
                         <span className="ml-1.5 text-[10px] text-slate-400">(edited)</span>
                     )}
                 </div>
-                {message.status === "failed" && (
-                    <div className="flex items-center gap-2 mt-0.5 text-xs text-red-500">
-                        <span>Failed to send</span>
-                        <button
-                            type="button"
-                            onClick={() => onRetry(message)}
-                            className="underline cursor-pointer"
-                        >
-                            Retry
-                        </button>
-                    </div>
-                )}
             </div>
         </div>
     );

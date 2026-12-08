@@ -1,5 +1,5 @@
-"use client"
-import { useState } from "react"
+"use client";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 export default function Login() {
@@ -9,11 +9,10 @@ export default function Login() {
     const [error, setError] = useState("");
     const router = useRouter();
 
-
     const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
         setLoading(true);
         setError("");
-        e.preventDefault()
+        e.preventDefault();
 
         try {
             const response = await fetch("http://localhost:3001/api/v1/auth/login", {
@@ -21,43 +20,54 @@ export default function Login() {
                 credentials: "include",
                 headers: {
                     "Content-Type": "application/json",
-                }, body: JSON.stringify({
+                },
+                body: JSON.stringify({
                     username,
                     password,
-                })
-            })
+                }),
+            });
             const data = await response.json();
 
             if (response.ok) {
-                router.push("/chats")
+                router.push("/chats");
             } else {
                 console.log(data.message);
-                setError(data.message)
+                setError(data.message);
             }
-        } catch (err) {
+        } catch {
             console.log("Login Failed");
             setError("Something went wrong");
         } finally {
             setLoading(false);
         }
-    }
+    };
 
     return (
-        <>
-            <form onSubmit={handleSubmit}>
-                <label>Enter your username</label>
-                <br></br>
-                <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="your-username" />
-                <br></br><br></br>
-                <label>Enter your password</label>
-                <br></br>
-                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="your-password" />
-                <br></br><br></br>
-                {error && <p>{error}</p>}
-                <button type="submit" disabled={loading}>{loading ? "Logging in..." : "Log in"}</button>
-
-            </form>
-
-        </>
-    )
+        <form onSubmit={handleSubmit}>
+            <label>Enter your username</label>
+            <br />
+            <input
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="your-username"
+            />
+            <br />
+            <br />
+            <label>Enter your password</label>
+            <br />
+            <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="your-password"
+            />
+            <br />
+            <br />
+            {error && <p>{error}</p>}
+            <button type="submit" disabled={loading}>
+                {loading ? "Logging in..." : "Log in"}
+            </button>
+        </form>
+    );
 }
