@@ -20,7 +20,7 @@ export interface ChatMessage {
     expiresAt: string | null;
     sender: ChatSender;
     tempId?: string;
-    status?: "sending" | "sent";
+    status?: "sending" | "sent" | "failed";
 }
 
 export interface LastMessagePreview {

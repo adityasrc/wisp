@@ -5,14 +5,15 @@ import { Avatar } from "../../components/Avatar";
 export interface MessageRowProps {
     message: ChatMessage;
     isGrouped: boolean;
+    onRetry: (message: ChatMessage) => void;
 }
 
-export function MessageRow({ message, isGrouped }: MessageRowProps) {
+export function MessageRow({ message, isGrouped, onRetry }: MessageRowProps) {
     const formattedTime = formatMessageDateTime(message.createdAt);
     const isEdited = message.updatedAt !== message.createdAt;
 
     return (
-        <div className={`flex gap-3 px-3 items-start ${isGrouped ? "py-0.5" : "pt-2 pb-0.5"} {message.status === "sending" ? "opacity-60": ""}`}>
+        <div className={`flex gap-3 px-3 items-start ${isGrouped ? "py-0.5" : "pt-2 pb-0.5"} ${message.status === "sending" ? "opacity-60" : ""}`}>
             {isGrouped ? (
                 <div className="w-9 shrink-0" />
             ) : (
@@ -39,6 +40,18 @@ export function MessageRow({ message, isGrouped }: MessageRowProps) {
                         <span className="ml-1.5 text-[10px] text-slate-400">(edited)</span>
                     )}
                 </div>
+                {message.status === "failed" && (
+                    <div className="flex items-center gap-2 mt-0.5 text-xs text-red-500">
+                        <span>Failed to send</span>
+                        <button
+                            type="button"
+                            onClick={() => onRetry(message)}
+                            className="underline cursor-pointer"
+                        >
+                            Retry
+                        </button>
+                    </div>
+                )}
             </div>
         </div>
     );

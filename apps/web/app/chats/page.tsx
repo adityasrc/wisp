@@ -22,6 +22,7 @@ export default function Chats() {
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
 
+
     // sidebar conversation state and helpers
     const {
         conversations,
@@ -38,9 +39,17 @@ export default function Chats() {
         setMessageText,
         fetchMessages,
         sendMessage,
+        retryMessage,
         appendMessage,
         loadingChatId,
+        hasMoreChat,
+        loadingMoreChat,
+        loadOlderMessages
     } = useMessages();
+
+    const hasMoreMessages = selectedConversation !== null && hasMoreChat[selectedConversation.id] === true;
+    const isLoadingMore = selectedConversation !== null && loadingMoreChat === selectedConversation.id;
+
 
     const activeMessages = selectedConversation
         ? (messagesByChat[selectedConversation.id] ?? [])
@@ -176,7 +185,14 @@ export default function Chats() {
                             />
                         </div>
                         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "16px" }}>
-                            <MessageList messages={activeMessages} isLoading={isLoadingMessages} />
+                            <MessageList
+                                messages={activeMessages}
+                                isLoading={isLoadingMessages}
+                                onRetry={(msg) => retryMessage(msg, socket)}
+                                hasMore={hasMoreMessages}
+                                isLoadingMore={isLoadingMore}
+                                onLoadMore={() => loadOlderMessages(selectedConversation.id)}
+                            />
                         </div>
                         <div style={{ padding: "16px", flexShrink: 0 }}>
                             <MessageInput
