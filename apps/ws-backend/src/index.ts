@@ -33,10 +33,20 @@ wss.on("connection", async function connection(socket, req) {
   userManager.addUser(userId, socket);
 
   socket.on("message", async (data) => {
+    let message: ClientMessage;
     try {
       // parsing binary bytes(buffer) to string
-      const message: ClientMessage = JSON.parse(data.toString());
+      message = JSON.parse(data.toString());
+    } catch (err) {
+      console.error("Invalid message format:", err);
+      userManager.sendToUser(userId, {
+        type: SERVER_EVENTS.ERROR,
+        payload: { message: "Invalid JSON format" }
+      });
+      return;
+    }
 
+    try {
       switch (message.type) {
         case CLIENT_EVENTS.MESSAGE_SEND: {
 
@@ -99,10 +109,10 @@ wss.on("connection", async function connection(socket, req) {
           console.log("Unknown event type:", (message as any).type);
       }
     } catch (err) {
-      console.error("Invalid message format:", err);
+      console.error("Failed to handle WS event:", err);
       userManager.sendToUser(userId, {
         type: SERVER_EVENTS.ERROR,
-        payload: { message: "Invalid JSON format" }
+        payload: { message: "Server error processing request" }
       });
     }
   });

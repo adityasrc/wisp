@@ -19,6 +19,7 @@ export interface ChatMessage {
     lifespan: MessageLifespan;
     expiresAt: string | null;
     sender: ChatSender;
+    clientMessageId?: string | null;
     tempId?: string;
     status?: "sending" | "sent";
 }

@@ -36,6 +36,8 @@ export default function Chats() {
         fetchMessages,
         sendMessage,
         appendMessage,
+        hydrateOutbox,
+        flushOutbox,
         loadingChatId,
         hasMoreChat,
         loadingMoreChat,
@@ -101,14 +103,25 @@ export default function Chats() {
                 const data = await apiClient<{ user: ChatSender }>("/api/v1/users/me");
                 setUser(data.user);
 
-                await Promise.all([fetchConversation(), fetchIncomingRequests()]);
+                await Promise.all([
+                    fetchConversation(),
+                    fetchIncomingRequests(),
+                    hydrateOutbox(data.user.id),
+                ]);
                 setLoading(false);
             } catch {
                 router.push("/login");
             }
         };
         checkAuth();
-    }, [router, fetchConversation, fetchIncomingRequests]);
+    }, [router, fetchConversation, fetchIncomingRequests, hydrateOutbox]);
+
+    useEffect(() => {
+        if (!user || !socket) {
+            return;
+        }
+        flushOutbox(user.id, socket);
+    }, [user, socket, flushOutbox]);
 
     const handleLogout = async () => {
         try {
@@ -208,6 +221,7 @@ export default function Chats() {
                         </div>
                         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "16px" }}>
                             <MessageList
+                                currentUserId={user?.id}
                                 messages={activeMessages}
                                 isLoading={isLoadingMessages}
                                 hasMore={hasMoreMessages}

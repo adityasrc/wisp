@@ -5,6 +5,7 @@ import { DateSeparator } from "./DateSeparator";
 import { isSameDay } from "../../lib/formatTime";
 
 interface MessageListProps {
+    currentUserId?: string;
     messages: ChatMessage[];
     isLoading: boolean;
     hasMore: boolean;
@@ -24,7 +25,7 @@ function getMessageLayout(message: ChatMessage, previous?: ChatMessage) {
     return { showDateSeparator: false, isGrouped };
 }
 
-export function MessageList({ messages, isLoading, hasMore, onLoadMore, isLoadingMore }: MessageListProps) {
+export function MessageList({ currentUserId, messages, isLoading, hasMore, onLoadMore, isLoadingMore }: MessageListProps) {
     const bottomRef = useRef<HTMLDivElement | null>(null);
     const lastMessageId = messages[messages.length - 1]?.id;
     useEffect(() => {
@@ -47,7 +48,7 @@ export function MessageList({ messages, isLoading, hasMore, onLoadMore, isLoadin
     }
 
     return (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col">
             {hasMore && (
                 <button
                     type="button"
@@ -66,7 +67,7 @@ export function MessageList({ messages, isLoading, hasMore, onLoadMore, isLoadin
                         {showDateSeparator && (
                             <DateSeparator dateString={msg.createdAt} />
                         )}
-                        <MessageRow message={msg} isGrouped={isGrouped} />
+                        <MessageRow currentUserId={currentUserId} message={msg} isGrouped={isGrouped} />
                     </Fragment>
                 );
             })}

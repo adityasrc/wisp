@@ -1,9 +1,7 @@
 // empty locale array tells browser to use user's own region format
-export function formatMessageDateTime(dateString: string): string {
-    return new Date(dateString).toLocaleString([], {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
+export function formatMessageTime(dateString: string): string {
+    return new Date(dateString).toLocaleTimeString([], {
+        hour12: true,
         hour: "2-digit",
         minute: "2-digit",
     });

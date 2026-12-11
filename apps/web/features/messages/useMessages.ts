@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef } from "react";
 import { apiClient } from "../../lib/apiClient";
 import type { ChatMessage, ChatSender } from "../../lib/types";
+import { getQueuedMessages, removeQueuedMessage, saveQueuedMessage } from "../../lib/outboxStorage";
 
 export function useMessages() {
     const [messagesByChat, setMessagesByChat] = useState<Record<string, ChatMessage[]>>({});
@@ -11,6 +12,8 @@ export function useMessages() {
 
     const [hasMoreChat, setHasMoreChat] = useState<Record<string, boolean>>({});
     const [loadingMoreChat, setLoadingMoreChat] = useState<string | null>(null);
+    const isFlushingRef = useRef<boolean>(false);
+
     const fetchMessages = useCallback(async (conversationId: string, force = false) => {
         if (fetchedChatsRef.current.has(conversationId) && !force) {
             return;
@@ -25,10 +28,22 @@ export function useMessages() {
             });
 
             fetchedChatsRef.current.add(conversationId);
-            setMessagesByChat((prev) => ({
-                ...prev,
-                [conversationId]: history,
-            }));
+            setMessagesByChat((prev) => {
+                const existingList = prev[conversationId] ?? [];
+                const confirmedClientIds = new Set(
+                    history.map((m) => m.clientMessageId).filter(Boolean)
+                );
+
+                // keep local sending drafts unless server history already saved them
+                const pendingDrafts = existingList.filter((msg) => {
+                    const isSending = msg.status === "sending";
+                    const alreadySaved = confirmedClientIds.has(msg.id);
+                    return isSending && !alreadySaved;
+                });
+
+                const mergedList: ChatMessage[] = [...history, ...pendingDrafts];
+                return { ...prev, [conversationId]: mergedList };
+            });
         } catch (err) {
             console.error("Failed to fetch messages", err);
         } finally {
@@ -77,6 +92,10 @@ export function useMessages() {
             status: "sending",
         };
 
+        saveQueuedMessage(optimisticMsg).catch((e) => {
+            console.error("Unable to save in outbox: ", e);
+        });
+
         setMessagesByChat((prev) => {
             const currentList = prev[conversationId] ?? [];
             const updatedList: ChatMessage[] = [...currentList, optimisticMsg];
@@ -89,6 +108,11 @@ export function useMessages() {
 
     const appendMessage = useCallback((newMsg: ChatMessage) => {
         const chatId = newMsg.conversationId;
+        if (newMsg.tempId) {
+            removeQueuedMessage(newMsg.tempId).catch((e) => {
+                console.error("Unable to remove from outbox: ", e);
+            });
+        }
         setMessagesByChat((prev) => {
             const currentList = prev[chatId] ?? [];
             const hasTemp = newMsg.tempId && currentList.some((m) => m.id === newMsg.tempId);
@@ -145,6 +169,61 @@ export function useMessages() {
 
     }, [messagesByChat, hasMoreChat, loadingMoreChat]);
 
+    const hydrateOutbox = useCallback(async (userId: string) => {
+        try {
+            const queued = await getQueuedMessages(userId);
+            if (queued.length === 0) {
+                return;
+            }
+
+            setMessagesByChat((prev) => {
+                const nextState = { ...prev };
+
+                for (const draft of queued) {
+                    const chatId = draft.conversationId;
+                    const existingList = nextState[chatId] ?? [];
+                    const alreadyInChat = existingList.some((m) => {
+                        return m.id === draft.id || m.tempId === draft.id || m.clientMessageId === draft.id;
+                    });
+
+                    if (!alreadyInChat) {
+                        const updatedList: ChatMessage[] = [...existingList, draft];
+                        nextState[chatId] = updatedList;
+                    }
+                }
+
+                return nextState;
+            });
+        } catch (err) {
+            console.error("Failed to hydrate outbox", err);
+        }
+    }, []);
+
+    const flushOutbox = useCallback(async (userId: string, socket: WebSocket | null) => {
+        if (!socket || socket.readyState !== WebSocket.OPEN) {
+            return;
+        }
+        // lock prevents two rapid socket opens from flushing the same queue in parallel
+        if (isFlushingRef.current) {
+            return;
+        }
+
+        isFlushingRef.current = true;
+        try {
+            const queued = await getQueuedMessages(userId);
+            for (const draft of queued) {
+                if (socket.readyState !== WebSocket.OPEN) {
+                    break;
+                }
+                dispatchMessage(draft.conversationId, draft.content, draft.id, socket);
+            }
+        } catch (err) {
+            console.error("Failed to flush outbox", err);
+        } finally {
+            isFlushingRef.current = false;
+        }
+    }, [dispatchMessage]);
+
     return {
         messagesByChat,
         messageText,
@@ -152,6 +231,8 @@ export function useMessages() {
         fetchMessages,
         sendMessage,
         appendMessage,
+        hydrateOutbox,
+        flushOutbox,
         setMessagesByChat,
         loadingChatId,
         hasMoreChat,

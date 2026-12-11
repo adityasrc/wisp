@@ -3,6 +3,13 @@ import { prisma } from "@repo/db";
 import { userManager } from "../userManager.js";
 import { SERVER_EVENTS } from "../event.js";
 
+const senderSelect = {
+    id: true,
+    username: true,
+    avatarType: true,
+    avatarUrl: true,
+} as const;
+
 export async function handleSendMessage(userId: string, payload: SendMessagePayload) {
     if (!userId) {
         return;
@@ -39,63 +46,92 @@ export async function handleSendMessage(userId: string, payload: SendMessagePayl
         expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
     }
 
-    // atomic transaction: save message and update conversation activity together
-    const [message] = await prisma.$transaction([
-        prisma.message.create({
-            data: {
-                conversationId: conversationId,
-                senderId: userId,
-                content: payload.content,
-                lifespan: payload.lifespan || "NORMAL",
-                expiresAt: expiresAt,
-            },
-            include: {
-                sender: {
-                    select: {
-                        id: true,
-                        username: true,
-                        avatarType: true,
-                        avatarUrl: true,
-                    }
+    try {
+        // atomic transaction: save message and update conversation activity together
+        const [message] = await prisma.$transaction([
+            prisma.message.create({
+                data: {
+                    conversationId: conversationId,
+                    senderId: userId,
+                    content: payload.content,
+                    lifespan: payload.lifespan || "NORMAL",
+                    expiresAt: expiresAt,
+                    clientMessageId: payload.tempId ?? null,
                 },
-                conversation: {
-                    include: {
-                        member: {
-                            select: {
-                                userId: true,
+                include: {
+                    sender: { select: senderSelect },
+                    conversation: {
+                        include: {
+                            member: {
+                                select: {
+                                    userId: true,
+                                }
                             }
                         }
                     }
                 }
-            }
-        }),
-        prisma.conversation.update({
-            where: { id: conversationId },
-            data: {
-                lastActivityAt: new Date(),
-                isDormant: false,
-            }
-        })
-    ]);
+            }),
+            prisma.conversation.update({
+                where: { id: conversationId },
+                data: {
+                    lastActivityAt: new Date(),
+                    isDormant: false,
+                }
+            })
+        ]);
 
-    // broadcast message to all active conversation members
-    const recipientIds = message.conversation.member.map(m => m.userId);
-    const { conversation, ...messageData } = message;
+        // broadcast message to all active conversation members
+        const recipientIds = message.conversation.member.map(m => m.userId);
+        const { conversation, ...messageData } = message;
 
-    userManager.broadcastToUsers(recipientIds, {
-        type: SERVER_EVENTS.MESSAGE_NEW,
-        payload: {
-            ...messageData,
-            tempId: payload.tempId,
-        }
-    });
-
-    // if conversation was dormant, notify members that it is now active
-    if (wasDormant) {
         userManager.broadcastToUsers(recipientIds, {
-            type: SERVER_EVENTS.CONVERSATION_REACTIVATED,
-            payload: { conversationId: conversationId }
+            type: SERVER_EVENTS.MESSAGE_NEW,
+            payload: {
+                ...messageData,
+                tempId: payload.tempId,
+            }
         });
+
+        // if conversation was dormant, notify members that it is now active
+        if (wasDormant) {
+            userManager.broadcastToUsers(recipientIds, {
+                type: SERVER_EVENTS.CONVERSATION_REACTIVATED,
+                payload: { conversationId: conversationId }
+            });
+        }
+    } catch (err: unknown) {
+        const isDuplicate =
+            typeof err === "object" &&
+            err !== null &&
+            "code" in err &&
+            err.code === "P2002";
+
+        if (!isDuplicate || !payload.tempId) {
+            throw err;
+        }
+
+        // resend saved message only to sender as an ack so their outbox can clear it
+        const existingMessage = await prisma.message.findUnique({
+            where: {
+                senderId_clientMessageId: {
+                    senderId: userId,
+                    clientMessageId: payload.tempId,
+                },
+            },
+            include: {
+                sender: { select: senderSelect },
+            },
+        });
+
+        if (existingMessage) {
+            userManager.sendToUser(userId, {
+                type: SERVER_EVENTS.MESSAGE_NEW,
+                payload: {
+                    ...existingMessage,
+                    tempId: payload.tempId,
+                },
+            });
+        }
     }
 }
 
@@ -159,14 +195,7 @@ export async function handleEditMessage(userId: string, payload: EditMessagePayl
         where: { id: messageId },
         data: { content: content },
         include: {
-            sender: {
-                select: {
-                    id: true,
-                    username: true,
-                    avatarType: true,
-                    avatarUrl: true,
-                }
-            },
+            sender: { select: senderSelect },
             conversation: {
                 include: {
                     member: {
