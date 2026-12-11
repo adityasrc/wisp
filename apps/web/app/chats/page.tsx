@@ -117,7 +117,7 @@ export default function Chats() {
             fetchMessages(selectedConversation.id);
         }
     }
-    const { socket, status } = useWebSocket({
+    const { socket } = useWebSocket({
         user,
         onMessageNew: handleNewMessage,
         onMessageEdited: (message) => {
@@ -172,7 +172,7 @@ export default function Chats() {
         readVisibleChat();
         document.addEventListener("visibilitychange", readVisibleChat);
         return () => document.removeEventListener("visibilitychange", readVisibleChat);
-    }, [selectedId, status, profileId, markRead]);
+    }, [selectedId, profileId, markRead]);
 
     const handleLogout = async () => {
         try {
@@ -275,11 +275,6 @@ export default function Chats() {
                 </aside>
 
                 <section className={`${threadDisplay} min-w-0 flex-1 flex-col overflow-hidden`}>
-                    {status === "reconnecting" && (
-                        <div className="bg-neutral-100 text-neutral-700 border-b border-neutral-200 px-4 py-1.5 text-xs text-center shrink-0">
-                            Connection lost. Reconnecting...
-                        </div>
-                    )}
                     {selectedConversation ? (
                         <div className="flex min-h-0 flex-1 flex-col">
                             <div className="flex h-14 shrink-0 items-center border-b border-neutral-200 px-4">
