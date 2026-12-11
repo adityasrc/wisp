@@ -1,58 +1,65 @@
 import { useEffect, useRef, useState } from "react";
-import type { ChatMessage, ChatSender, IncomingRequest } from "./types";
+import { apiClient } from "./apiClient";
+import type { ChatMessage, ChatSender } from "./types";
 
 interface UseWebSocketOptions {
     user: ChatSender | null;
     onMessageNew?: (message: ChatMessage) => void;
-    onRequestReceived?: (request: IncomingRequest) => void;
+    onMessageEdited?: (message: ChatMessage) => void;
+    onMessageExpired?: (event: { conversationId: string; messageId: string }) => void;
+    onRequestsChanged?: () => void;
+    onConversationReactivated?: (id: string) => void;
     onRequestAccepted?: () => void;
-    onError?: (error: string) => void;
-    onReconnect?: () => void;
+    onError?: (error: string, tempId?: string) => void;
+    onConnected?: () => void;
 }
 
-export function useWebSocket({
-    user,
-    onMessageNew,
-    onRequestReceived,
-    onRequestAccepted,
-    onError,
-    onReconnect,
-}: UseWebSocketOptions) {
+export function useWebSocket(options: UseWebSocketOptions) {
+    const userId = options.user?.id;
     const [socket, setSocket] = useState<WebSocket | null>(null);
     const [status, setStatus] = useState<"connecting" | "reconnecting" | "connected" | "disconnected">("connecting");
 
     // refs avoid stale closures in socket event handlers without reconnecting ws on re-renders
-    const handlersRef = useRef({
-        onMessageNew,
-        onRequestReceived,
-        onRequestAccepted,
-        onError,
-        onReconnect,
-    });
-
-    // keep callbacks fresh on every render
+    const handlersRef = useRef(options);
     useEffect(() => {
-        handlersRef.current = {
-            onMessageNew,
-            onRequestReceived,
-            onRequestAccepted,
-            onError,
-            onReconnect,
-        };
+        handlersRef.current = options;
     });
 
     // connect to ws only when user is authenticated
     useEffect(() => {
-        if (!user) return;
+        if (!userId) return;
 
         let retryCount = 0;
         let isCleanedUp = false;
         let timerId: ReturnType<typeof setTimeout> | null = null;
         let activeWs: WebSocket | null = null;
-        let hasConnectedBefore: boolean = false;
 
-        function connect() {
-            const ws = new WebSocket("ws://localhost:5100");
+        function scheduleReconnect() {
+            if (isCleanedUp) return;
+            setSocket(null);
+            setStatus("reconnecting");
+            const delay = Math.min(1000 * 2 ** retryCount, 30000);
+            retryCount = retryCount + 1;
+            timerId = setTimeout(connect, delay);
+        }
+
+        async function connect() {
+            let token = "";
+            try {
+                // cross-domain ws deployments cannot rely on http-backend cookies
+                const data = await apiClient<{ token: string }>("/api/v1/auth/ws-token");
+                token = data.token;
+            } catch (err) {
+                console.error("Failed to fetch WS token", err);
+                scheduleReconnect();
+                return;
+            }
+
+            if (isCleanedUp) return;
+
+            const baseUrl = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:5100";
+            const separator = baseUrl.includes("?") ? "&" : "?";
+            const ws = new WebSocket(`${baseUrl}${separator}token=${encodeURIComponent(token)}`);
             activeWs = ws;
 
             ws.onopen = () => {
@@ -60,11 +67,7 @@ export function useWebSocket({
                 setSocket(ws);
                 retryCount = 0;
                 setStatus("connected");
-                if (hasConnectedBefore) {
-                    handlersRef.current.onReconnect?.();
-                } else {
-                    hasConnectedBefore = true;
-                }
+                handlersRef.current.onConnected?.();
             };
 
             ws.onerror = (err) => {
@@ -75,30 +78,28 @@ export function useWebSocket({
             ws.onmessage = (e) => {
                 try {
                     const data = JSON.parse(e.data);
-                    console.log("WS message received", data);
 
                     if (data.type === "message:new") {
                         handlersRef.current.onMessageNew?.(data.payload);
-                    } else if (data.type === "request:received") {
-                        handlersRef.current.onRequestReceived?.(data.payload);
+                    } else if (data.type === "message:edited") {
+                        handlersRef.current.onMessageEdited?.(data.payload);
+                    } else if (data.type === "message:expired") {
+                        handlersRef.current.onMessageExpired?.(data.payload);
+                    } else if (data.type === "conversation:reactivated") {
+                        handlersRef.current.onConversationReactivated?.(data.payload.conversationId);
+                    } else if (["request:received", "request:sent", "request:rejected"].includes(data.type)) {
+                        handlersRef.current.onRequestsChanged?.();
                     } else if (data.type === "request:accepted") {
                         handlersRef.current.onRequestAccepted?.();
                     } else if (data.type === "error") {
-                        handlersRef.current.onError?.(data.payload?.message || "Something went wrong");
+                        handlersRef.current.onError?.(data.payload?.message || "Something went wrong", data.payload?.tempId);
                     }
                 } catch (err) {
                     console.error("Failed to parse WS message", err);
                 }
             };
 
-            ws.onclose = () => {
-                if (isCleanedUp) return;
-                setSocket(null);
-                setStatus("reconnecting");
-                const delay = Math.min(1000 * 2 ** retryCount, 30000);
-                retryCount = retryCount + 1;
-                timerId = setTimeout(connect, delay);
-            };
+            ws.onclose = scheduleReconnect;
         }
 
         connect();
@@ -113,7 +114,7 @@ export function useWebSocket({
             setStatus("disconnected");
             setSocket(null);
         };
-    }, [user]);
+    }, [userId]);
 
     return { socket, status };
 }

@@ -1,49 +1,66 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { apiClient } from "../../lib/apiClient";
-import type { ChatMessage, ChatSender } from "../../lib/types";
+import type { ChatMessage, ChatSender, MessageLifespan } from "../../lib/types";
 import { getQueuedMessages, removeQueuedMessage, saveQueuedMessage } from "../../lib/outboxStorage";
+import { mergeMessages } from "./mergeMessages";
 
 export function useMessages() {
     const [messagesByChat, setMessagesByChat] = useState<Record<string, ChatMessage[]>>({});
     // a live message can arrive before we have loaded the chat history
     const fetchedChatsRef = useRef<Set<string>>(new Set());
-    const [messageText, setMessageText] = useState<string>("");
+    const latestHistoryTime = useRef(new Map<string, number>());
+    const [draftsByChat, setDraftsByChat] = useState<Record<string, string>>({});
     const [loadingChatId, setLoadingChatId] = useState<string | null>(null);
 
     const [hasMoreChat, setHasMoreChat] = useState<Record<string, boolean>>({});
     const [loadingMoreChat, setLoadingMoreChat] = useState<string | null>(null);
     const isFlushingRef = useRef<boolean>(false);
 
-    const fetchMessages = useCallback(async (conversationId: string, force = false) => {
-        if (fetchedChatsRef.current.has(conversationId) && !force) {
-            return;
-        }
+    function updateDraft(conversationId: string, text: string) {
+        setDraftsByChat((prev) => ({ ...prev, [conversationId]: text }));
+    }
+
+    function invalidateHistory() {
+        fetchedChatsRef.current = new Set();
+    }
+
+    const fetchMessages = useCallback(async (conversationId: string) => {
+        const cache = fetchedChatsRef.current;
+        if (cache.has(conversationId)) return;
+
         try {
             setLoadingChatId(conversationId);
-            const data = await apiClient<{ messages: ChatMessage[] }>(`/api/v1/conversations/${conversationId}/messages`);
-            // the server sends the newest messages first
-            const history = (data.messages || []).reverse();
+            const endpoint = `/api/v1/conversations/${conversationId}/messages`;
+            const previousTime = latestHistoryTime.current.get(conversationId);
+            const history: ChatMessage[] = [];
+            let url = endpoint;
+            let hasMore = false;
+
+            // a long disconnect can leave more than one page between cached and new messages
+            while (true) {
+                const data = await apiClient<{ messages: ChatMessage[] }>(url);
+                if (cache !== fetchedChatsRef.current) return;
+
+                history.push(...data.messages);
+                const oldest = data.messages.at(-1);
+                hasMore = data.messages.length === 20;
+                if (!oldest || !hasMore || previousTime === undefined) break;
+                if (Date.parse(oldest.createdAt) < previousTime) break;
+                url = endpoint + "?cursor=" + oldest.id;
+            }
+
+            const newest = history[0];
+            const newestTime = newest ? Date.parse(newest.createdAt) : 0;
+            latestHistoryTime.current.set(conversationId, newestTime);
             setHasMoreChat((prev) => {
-                return { ...prev, [conversationId]: history.length === 20 };
+                if (previousTime !== undefined && hasMore) return prev;
+                return { ...prev, [conversationId]: hasMore };
             });
-
-            fetchedChatsRef.current.add(conversationId);
-            setMessagesByChat((prev) => {
-                const existingList = prev[conversationId] ?? [];
-                const confirmedClientIds = new Set(
-                    history.map((m) => m.clientMessageId).filter(Boolean)
-                );
-
-                // keep local sending drafts unless server history already saved them
-                const pendingDrafts = existingList.filter((msg) => {
-                    const isSending = msg.status === "sending";
-                    const alreadySaved = confirmedClientIds.has(msg.id);
-                    return isSending && !alreadySaved;
-                });
-
-                const mergedList: ChatMessage[] = [...history, ...pendingDrafts];
-                return { ...prev, [conversationId]: mergedList };
-            });
+            cache.add(conversationId);
+            setMessagesByChat((prev) => ({
+                ...prev,
+                [conversationId]: mergeMessages(prev[conversationId] ?? [], history),
+            }));
         } catch (err) {
             console.error("Failed to fetch messages", err);
         } finally {
@@ -56,24 +73,21 @@ export function useMessages() {
         }
     }, []);
 
-    const dispatchMessage = useCallback((conversationId: string, content: string, tempId: string, socket: WebSocket | null) => {
-        if (!socket || socket.readyState !== WebSocket.OPEN) {
-            return;
-        }
-
-        socket.send(
-            JSON.stringify({
-                type: "message:send",
-                payload: {
-                    conversationId,
-                    content,
-                    tempId,
-                },
-            })
-        );
+    const dispatchMessage = useCallback((message: ChatMessage, socket: WebSocket | null) => {
+        if (!socket || socket.readyState !== WebSocket.OPEN) return;
+        socket.send(JSON.stringify({
+            type: "message:send",
+            payload: {
+                conversationId: message.conversationId,
+                content: message.content,
+                tempId: message.id,
+                lifespan: message.lifespan ?? "NORMAL",
+                expiresAt: message.expiresAt ?? undefined,
+            },
+        }));
     }, []);
 
-    const sendMessage = useCallback((conversationId: string, socket: WebSocket | null, content: string, currentUser: ChatSender) => {
+    const sendMessage = useCallback((conversationId: string, socket: WebSocket | null, content: string, currentUser: ChatSender, lifespan: MessageLifespan) => {
         if (!content) return;
 
         const tempId = crypto.randomUUID();
@@ -86,8 +100,8 @@ export function useMessages() {
             content,
             createdAt: now,
             updatedAt: now,
-            lifespan: "NORMAL",
-            expiresAt: null,
+            lifespan,
+            expiresAt: lifespan === "SENSITIVE" ? new Date(Date.parse(now) + 5 * 60 * 1000).toISOString() : null,
             sender: currentUser,
             status: "sending",
         };
@@ -102,8 +116,8 @@ export function useMessages() {
             return { ...prev, [conversationId]: updatedList };
         });
 
-        setMessageText("");
-        dispatchMessage(conversationId, content, tempId, socket);
+        updateDraft(conversationId, "");
+        dispatchMessage(optimisticMsg, socket);
     }, [dispatchMessage]);
 
     const appendMessage = useCallback((newMsg: ChatMessage) => {
@@ -115,27 +129,61 @@ export function useMessages() {
         }
         setMessagesByChat((prev) => {
             const currentList = prev[chatId] ?? [];
-            const hasTemp = newMsg.tempId && currentList.some((m) => m.id === newMsg.tempId);
-            if (hasTemp) {
-                const updatedList: ChatMessage[] = currentList.map((message) => {
-                    if (message.id === newMsg.tempId) {
-                        return newMsg;
-                    }
-                    return message;
-                });
-                return { ...prev, [chatId]: updatedList };
-            }
-            if (currentList.some((m) => m.id === newMsg.id)) {
-                return prev;
-            }
-            const updatedList: ChatMessage[] = [...currentList, newMsg];
-            return { ...prev, [chatId]: updatedList };
+            return { ...prev, [chatId]: mergeMessages(currentList, [newMsg]) };
         });
     }, []);
 
+    function applyMessageEdit(message: ChatMessage) {
+        setMessagesByChat((prev) => {
+            const messages = prev[message.conversationId];
+            if (!messages?.some(item => item.id === message.id)) return prev;
+            return { ...prev, [message.conversationId]: mergeMessages(messages, [message]) };
+        });
+    }
+
+    function removeMessage(conversationId: string, messageId: string) {
+        setMessagesByChat((prev) => {
+            const messages = prev[conversationId];
+            if (!messages) return prev;
+            return { ...prev, [conversationId]: messages.filter(item => item.id !== messageId) };
+        });
+    }
+
+    useEffect(() => {
+        const timed = Object.values(messagesByChat).flat().filter(message => message.expiresAt);
+        if (timed.length === 0) return;
+        let earliest = Infinity;
+        for (const message of timed) {
+            earliest = Math.min(earliest, Date.parse(message.expiresAt!));
+        }
+        // offline tabs still need to discard queued content at its original deadline
+        const timer = setTimeout(() => {
+            const now = Date.now();
+            for (const message of timed) {
+                if (Date.parse(message.expiresAt!) > now) continue;
+                removeMessage(message.conversationId, message.id);
+                if (message.status === "sending") {
+                    removeQueuedMessage(message.id).catch(err => console.error("Outbox cleanup failed", err));
+                }
+            }
+        }, Math.max(0, earliest - Date.now()));
+        return () => clearTimeout(timer);
+    }, [messagesByChat]);
+
+    function rejectQueuedMessage(tempId: string) {
+        removeQueuedMessage(tempId).catch((err) => console.error("Unable to remove rejected message", err));
+        setMessagesByChat((prev) => {
+            const next = { ...prev };
+            for (const [chatId, messages] of Object.entries(prev)) {
+                next[chatId] = messages.filter((message) => message.id !== tempId || message.status !== "sending");
+            }
+            return next;
+        });
+    }
+
     const loadOlderMessages = useCallback(async (conversationId: string) => {
         const currentList = messagesByChat[conversationId] ?? [];
-        const oldestMsg = currentList[0];
+        const oldestMsg = currentList.find((message) => message.status !== "sending");
 
         if (loadingMoreChat === conversationId || hasMoreChat[conversationId] === false || !oldestMsg) {
             return;
@@ -145,7 +193,7 @@ export function useMessages() {
             setLoadingMoreChat(conversationId);
 
             const data = await apiClient<{ messages: ChatMessage[] }>(`/api/v1/conversations/${conversationId}/messages?cursor=${oldestMsg.id}`);
-            const olderHistory = (data.messages || []).reverse();
+            const olderHistory = data.messages;
 
             setHasMoreChat((prev) => {
                 return { ...prev, [conversationId]: olderHistory.length === 20 };
@@ -153,7 +201,7 @@ export function useMessages() {
 
             setMessagesByChat((prev) => {
                 const existing = prev[conversationId] ?? [];
-                const updatedList: ChatMessage[] = [...olderHistory, ...existing];
+                const updatedList: ChatMessage[] = mergeMessages(existing, olderHistory);
                 return { ...prev, [conversationId]: updatedList };
             });
         } catch (err) {
@@ -215,7 +263,7 @@ export function useMessages() {
                 if (socket.readyState !== WebSocket.OPEN) {
                     break;
                 }
-                dispatchMessage(draft.conversationId, draft.content, draft.id, socket);
+                dispatchMessage(draft, socket);
             }
         } catch (err) {
             console.error("Failed to flush outbox", err);
@@ -226,11 +274,15 @@ export function useMessages() {
 
     return {
         messagesByChat,
-        messageText,
-        setMessageText,
+        draftsByChat,
+        updateDraft,
+        rejectQueuedMessage,
+        invalidateHistory,
         fetchMessages,
         sendMessage,
         appendMessage,
+        applyMessageEdit,
+        removeMessage,
         hydrateOutbox,
         flushOutbox,
         setMessagesByChat,

@@ -6,6 +6,8 @@ import { isSameDay } from "../../lib/formatTime";
 
 interface MessageListProps {
     currentUserId?: string;
+    now: number;
+    onEdit: (messageId: string, content: string) => boolean;
     messages: ChatMessage[];
     isLoading: boolean;
     hasMore: boolean;
@@ -25,7 +27,8 @@ function getMessageLayout(message: ChatMessage, previous?: ChatMessage) {
     return { showDateSeparator: false, isGrouped };
 }
 
-export function MessageList({ currentUserId, messages, isLoading, hasMore, onLoadMore, isLoadingMore }: MessageListProps) {
+export function MessageList({ currentUserId, now, onEdit, messages: cachedMessages, isLoading, hasMore, onLoadMore, isLoadingMore }: MessageListProps) {
+    const messages = cachedMessages.filter(message => !message.expiresAt || Date.parse(message.expiresAt) > now);
     const bottomRef = useRef<HTMLDivElement | null>(null);
     const lastMessageId = messages[messages.length - 1]?.id;
     useEffect(() => {
@@ -67,7 +70,7 @@ export function MessageList({ currentUserId, messages, isLoading, hasMore, onLoa
                         {showDateSeparator && (
                             <DateSeparator dateString={msg.createdAt} />
                         )}
-                        <MessageRow currentUserId={currentUserId} message={msg} isGrouped={isGrouped} />
+                        <MessageRow now={now} onEdit={onEdit} currentUserId={currentUserId} message={msg} isGrouped={isGrouped} />
                     </Fragment>
                 );
             })}

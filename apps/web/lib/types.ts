@@ -25,6 +25,7 @@ export interface ChatMessage {
 }
 
 export interface LastMessagePreview {
+    expiresAt: string | null;
     id: string;
     content: string;
     createdAt: string;
@@ -36,6 +37,7 @@ export interface Conversation {
     type: ConversationType;
     lastActivityAt: string;
     isDormant: boolean;
+    unreadCount: number;
     partner: ChatSender | null;
     lastMessage: LastMessagePreview | null;
 }
@@ -48,4 +50,17 @@ export interface IncomingRequest {
         id: string;
         username: string;
     };
+}
+
+export interface OutgoingRequest {
+    id: string;
+    receiver: { id: string; username: string };
+}
+
+export interface UserProfile extends ChatSender {
+    bio: string | null;
+}
+
+export interface PublicProfile extends UserProfile {
+    relationship: "self" | "connected" | "incoming" | "outgoing" | "none";
 }

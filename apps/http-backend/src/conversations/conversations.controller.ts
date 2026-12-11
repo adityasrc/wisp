@@ -35,6 +35,14 @@ export class ConversationController {
         return res.status(200).json({ conversation });
     }
 
+    static async markRead(req: Request, res: Response) {
+        if (!req.user) throw new AppError(401, "Unauthorized");
+        const id = req.params.id;
+        if (typeof id !== "string") throw new AppError(400, "Conversation ID is required");
+        await ConversationService.markRead(id, req.user.id);
+        return res.json({ success: true });
+    }
+
     static async getMessages(req: Request, res: Response) {
         const userId = req.user?.id;
         if (!userId) {

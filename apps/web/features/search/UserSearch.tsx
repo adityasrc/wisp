@@ -7,20 +7,24 @@ interface SearchResult {
 }
 
 interface UserSearchProps {
-    socket: WebSocket | null;
+    disabled: boolean;
+    connectedIds: string[];
+    sentIds: string[];
+    onSend: (username: string) => void;
+    onProfile: (id: string) => void;
 }
 
-export function UserSearch({ socket }: UserSearchProps) {
+export function UserSearch({ disabled, connectedIds, sentIds, onSend, onProfile }: UserSearchProps) {
     const [searchQuery, setSearchQuery] = useState<string>("");
     const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-    const [sentUsernames, setSentUsernames] = useState<string[]>([]);
+
 
     // debounced user search to prevent hitting api on every single keystroke
     useEffect(() => {
         const searchUsers = async () => {
             try {
                 if (searchQuery.length > 2) {
-                    const data = await apiClient<{ users: SearchResult[] }>(`/api/v1/users/search?q=${searchQuery}`);
+                    const data = await apiClient<{ users: SearchResult[] }>(`/api/v1/users/search?q=${encodeURIComponent(searchQuery)}`);
                     setSearchResults(data.users || []);
                 } else {
                     setSearchResults([]);
@@ -37,39 +41,24 @@ export function UserSearch({ socket }: UserSearchProps) {
         return () => clearTimeout(timer);
     }, [searchQuery]);
 
-    // send friend request through websocket so receiver gets real-time notification
-    const handleSendRequest = (username: string) => {
-        if (!socket) return;
-
-        socket.send(
-            JSON.stringify({
-                type: "request:send",
-                payload: {
-                    username,
-                    message: "Hi!",
-                },
-            })
-        );
-        setSentUsernames((prev) => [...prev, username]);
-    };
-
     function renderSearchResults() {
         if (searchQuery.length <= 2) return null;
         if (searchResults.length === 0) return "No results found";
 
         return searchResults.map((user) => {
-            const isSent = sentUsernames.includes(user.username);
+            const connected = connectedIds.includes(user.id);
+            const isSent = sentIds.includes(user.id);
             let label = "Say Hi";
-            if (!socket) {
-                label = "Connecting...";
+            if (connected) {
+                label = "Connected";
             } else if (isSent) {
                 label = "Sent ✓";
             }
 
             return (
-                <div key={user.id}>
-                    <div>{user.username}</div>
-                    <button disabled={!socket || isSent} onClick={() => handleSendRequest(user.username)}>
+                <div key={user.id} className="flex items-center justify-between gap-2">
+                    <button className="underline" onClick={() => onProfile(user.id)}>@{user.username}</button>
+                    <button className="rounded border border-neutral-300 px-2 py-1 disabled:opacity-60" disabled={disabled || isSent || connected} onClick={() => onSend(user.username)}>
                         {label}
                     </button>
                 </div>
@@ -78,17 +67,16 @@ export function UserSearch({ socket }: UserSearchProps) {
     }
 
     return (
-        <div>
+        <div className="my-3 space-y-2 text-sm">
             <input
+                className="w-full rounded border border-neutral-300 px-3 py-2"
                 type="text"
                 aria-label="Search users"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Find someone talk to"
+                placeholder="Find someone to talk to"
             />
-            <br />
             {renderSearchResults()}
-            <br />
         </div>
     );
 }

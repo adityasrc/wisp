@@ -10,6 +10,10 @@ export const loginSchema = z.object({
     password: z.string().min(8).max(64)
 });
 
+export const updateBioSchema = z.object({
+    bio: z.string().trim().max(280, "Bio must be 280 characters or fewer"),
+});
+
 export const updateUsernameSchema = signupSchema.pick({ username: true });
 
 export const requestSchema = z.object({
@@ -18,19 +22,20 @@ export const requestSchema = z.object({
 })
 
 export const editMessageSchema = z.object({
-    content: z.string().min(1, "Message cannot be empty").max(2000, "Message cannot exceed 2000 characters").trim(),
+    content: z.string().trim().min(1, "Message cannot be empty").max(2000, "Message cannot exceed 2000 characters"),
 });
 
 export const sendMessageSchema = z.object({
     conversationId: z.uuid("Invalid conversation ID"),
-    content: z.string().min(1, "Message cannot be empty").max(2000, "Message cannot exceed 2000 characters").trim(),
+    content: z.string().trim().min(1, "Message cannot be empty").max(2000, "Message cannot exceed 2000 characters"),
     lifespan: z.enum(["NORMAL", "SENSITIVE"]).optional(),
+    expiresAt: z.iso.datetime().optional(),
     tempId: z.string().min(1).max(64).optional(),
 });
 
 export const editWsMessageSchema = z.object({
     messageId: z.uuid("Invalid message ID"),
-    content: z.string().min(1, "Message cannot be empty").max(2000, "Message cannot exceed 2000 characters").trim(),
+    content: z.string().trim().min(1, "Message cannot be empty").max(2000, "Message cannot exceed 2000 characters"),
 });
 
 export const sendRequestSchema = requestSchema;

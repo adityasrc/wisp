@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
+import { apiClient } from "../../lib/apiClient";
 import { useRouter } from "next/navigation";
 
 export default function Login() {
@@ -15,28 +17,13 @@ export default function Login() {
         e.preventDefault();
 
         try {
-            const response = await fetch("http://localhost:3001/api/v1/auth/login", {
+            await apiClient("/api/v1/auth/login", {
                 method: "POST",
-                credentials: "include",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                    username,
-                    password,
-                }),
+                body: JSON.stringify({ username, password }),
             });
-            const data = await response.json();
-
-            if (response.ok) {
-                router.push("/chats");
-            } else {
-                console.log(data.message);
-                setError(data.message);
-            }
-        } catch {
-            console.log("Login Failed");
-            setError("Something went wrong");
+            router.push("/chats");
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Something went wrong");
         } finally {
             setLoading(false);
         }
@@ -44,9 +31,10 @@ export default function Login() {
 
     return (
         <form onSubmit={handleSubmit}>
-            <label>Enter your username</label>
+            <label htmlFor="username">Enter your username</label>
             <br />
             <input
+                id="username"
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -54,9 +42,10 @@ export default function Login() {
             />
             <br />
             <br />
-            <label>Enter your password</label>
+            <label htmlFor="password">Enter your password</label>
             <br />
             <input
+                id="password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -68,6 +57,7 @@ export default function Login() {
             <button type="submit" disabled={loading}>
                 {loading ? "Logging in..." : "Log in"}
             </button>
+            <p><Link className="underline" href="/signup">Create an account</Link></p>
         </form>
     );
 }

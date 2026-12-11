@@ -1,9 +1,14 @@
+import Link from "next/link";
 
 export default function Home() {
-  return (
-    <div>
-      <h1>Welcome to the Home Page</h1>
-      <p>This is the main landing page of the application.</p>
-    </div>
-  );
+    return (
+        <main className="mx-auto max-w-lg px-6 py-16 text-neutral-900">
+            <h1 className="text-3xl font-semibold">Wisp</h1>
+            <nav className="mt-6 flex gap-5 text-sm underline">
+                <Link href="/login">Log in</Link>
+                <Link href="/signup">Sign up</Link>
+                <Link href="/chats">Open chats</Link>
+            </nav>
+        </main>
+    );
 }

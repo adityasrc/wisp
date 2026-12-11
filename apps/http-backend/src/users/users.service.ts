@@ -22,6 +22,46 @@ export class UsersService {
         return user;
     }
 
+    static async updateBio(userId: string, bio: string) {
+        return prisma.user.update({
+            where: { id: userId },
+            data: { bio: bio || null },
+            select: { id: true, username: true, bio: true, avatarType: true, avatarUrl: true },
+        });
+    }
+
+    static async getPublicProfile(viewerId: string, profileId: string) {
+        const profile = await this.getUserProfile(profileId);
+        if (!profile) throw new AppError(404, "User not found");
+        if (viewerId === profileId) return { ...profile, relationship: "self" };
+
+        const conversation = await prisma.conversation.findFirst({
+            where: {
+                type: "DM",
+                AND: [
+                    { member: { some: { userId: viewerId } } },
+                    { member: { some: { userId: profileId } } },
+                ],
+            },
+            select: { id: true },
+        });
+        if (conversation) return { ...profile, relationship: "connected" };
+
+        const request = await prisma.chatRequest.findFirst({
+            where: {
+                status: "PENDING",
+                OR: [
+                    { senderId: viewerId, receiverId: profileId },
+                    { senderId: profileId, receiverId: viewerId },
+                ],
+            },
+            select: { senderId: true },
+        });
+        let relationship = "none";
+        if (request) relationship = request.senderId === viewerId ? "outgoing" : "incoming";
+        return { ...profile, relationship };
+    }
+
     static async updateUsername(username: string, userId: string) {
 
         // fetch current username

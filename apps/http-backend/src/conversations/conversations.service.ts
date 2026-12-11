@@ -5,7 +5,7 @@ export class ConversationService {
 
     static async getConversations(userId: string) {
 
-        const conversations = await prisma.conversation.findMany({
+        const listQuery = prisma.conversation.findMany({
             where: {
                 member: {
                     some: {
@@ -30,6 +30,7 @@ export class ConversationService {
                     }
                 },
                 message: {
+                    where: { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
                     take: 1,
                     orderBy: {
                         createdAt: "desc",
@@ -37,6 +38,7 @@ export class ConversationService {
                     select: {
                         id: true,
                         content: true,
+                        expiresAt: true,
                         createdAt: true,
                         senderId: true,
                     }
@@ -44,6 +46,18 @@ export class ConversationService {
             }
         })
 
+        const countQuery = prisma.$queryRaw<{ conversationId: string; count: number }[]>`
+            SELECT m."conversationId", COUNT(*)::int AS count
+            FROM "ConversationMember" cm
+            JOIN "Message" m ON m."conversationId" = cm."conversationId"
+            WHERE cm."userId" = ${userId}
+              AND m."senderId" <> cm."userId"
+              AND m."createdAt" > cm."lastReadAt"
+              AND (m."expiresAt" IS NULL OR m."expiresAt" > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC'))
+            GROUP BY m."conversationId"
+        `;
+        const [conversations, counts] = await Promise.all([listQuery, countQuery]);
+        const countsById = new Map(counts.map(row => [row.conversationId, row.count]));
         return conversations.map(conv => {
 
             const partnerMember = conv.member.find((m) => m.userId !== userId);
@@ -52,6 +66,7 @@ export class ConversationService {
             return {
                 id: conv.id,
                 type: conv.type,
+                unreadCount: countsById.get(conv.id) ?? 0,
                 lastActivityAt: conv.lastActivityAt,
                 isDormant: conv.isDormant,
                 partner: partnerMember?.user || null,
@@ -59,6 +74,15 @@ export class ConversationService {
             };
         });
 
+    }
+
+    static async markRead(conversationId: string, userId: string) {
+        const updated = await prisma.$executeRaw`
+            UPDATE "ConversationMember"
+            SET "lastReadAt" = GREATEST("lastReadAt", CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+            WHERE "conversationId" = ${conversationId} AND "userId" = ${userId}
+        `;
+        if (!updated) throw new AppError(404, "Conversation not found");
     }
 
     static async getConversationById(conversationId: string, userId: string) {

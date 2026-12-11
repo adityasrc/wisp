@@ -124,6 +124,7 @@ export async function handleSendRequest(userId: string, payload: SendRequestPayl
         include: {
             sender: {
                 select: {
+                    id: true,
                     username: true,
                     avatarType: true,
                     avatarUrl: true,
@@ -132,6 +133,7 @@ export async function handleSendRequest(userId: string, payload: SendRequestPayl
         }
     });
 
+    userManager.sendToUser(userId, { type: SERVER_EVENTS.REQUEST_SENT, payload: { requestId: newRequest.id } });
     userManager.sendToUser(targetUser.id, {
         type: SERVER_EVENTS.REQUEST_RECEIVED,
         payload: newRequest
@@ -197,7 +199,7 @@ export async function handleRespondRequest(userId: string, payload: RespondReque
         });
 
         // notify the sender that their request was rejected
-        userManager.sendToUser(request.senderId, {
+        userManager.broadcastToUsers([request.senderId, request.receiverId], {
             type: SERVER_EVENTS.REQUEST_REJECTED,
             payload: { requestId: payload.requestId }
         });

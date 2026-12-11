@@ -33,7 +33,7 @@ export async function handleSendMessage(userId: string, payload: SendMessagePayl
     if (!membership) {
         userManager.sendToUser(userId, {
             type: SERVER_EVENTS.ERROR,
-            payload: { message: "You are not a member of this conversation" }
+            payload: { message: "You are not a member of this conversation", tempId: payload.tempId }
         });
         return;
     }
@@ -43,7 +43,16 @@ export async function handleSendMessage(userId: string, payload: SendMessagePayl
     // set message lifespan
     let expiresAt: Date | null = null;
     if (payload.lifespan === "SENSITIVE") {
-        expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+        const latestExpiry = Date.now() + 5 * 60 * 1000;
+        const requestedExpiry = payload.expiresAt ? Date.parse(payload.expiresAt) : latestExpiry;
+        expiresAt = new Date(Math.min(requestedExpiry, latestExpiry));
+        if (expiresAt.getTime() <= Date.now()) {
+            userManager.sendToUser(userId, {
+                type: SERVER_EVENTS.ERROR,
+                payload: { message: "Sensitive message expired before delivery", tempId: payload.tempId },
+            });
+            return;
+        }
     }
 
     try {
@@ -123,6 +132,14 @@ export async function handleSendMessage(userId: string, payload: SendMessagePayl
             },
         });
 
+        if (existingMessage?.expiresAt && existingMessage.expiresAt <= new Date()) {
+            userManager.sendToUser(userId, {
+                type: SERVER_EVENTS.ERROR,
+                payload: { message: "Sensitive message expired", tempId: payload.tempId },
+            });
+            return;
+        }
+
         if (existingMessage) {
             userManager.sendToUser(userId, {
                 type: SERVER_EVENTS.MESSAGE_NEW,
@@ -173,7 +190,7 @@ export async function handleEditMessage(userId: string, payload: EditMessagePayl
 
     // check if 15-minute edit window has expired
     const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
-    if (message.createdAt < fifteenMinutesAgo) {
+    if (message.createdAt <= fifteenMinutesAgo) {
         userManager.sendToUser(userId, {
             type: SERVER_EVENTS.ERROR,
             payload: { message: "Messages can only be edited within 15 minutes of sending" }
@@ -182,7 +199,7 @@ export async function handleEditMessage(userId: string, payload: EditMessagePayl
     }
 
     // check if sensitive message is expired
-    if (message.expiresAt && message.expiresAt < new Date()) {
+    if (message.expiresAt && message.expiresAt <= new Date()) {
         userManager.sendToUser(userId, {
             type: SERVER_EVENTS.ERROR,
             payload: { message: "Cannot edit an expired message" }

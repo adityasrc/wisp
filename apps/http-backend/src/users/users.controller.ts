@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { AppError } from "../utils/AppError.js";
 import { UsersService } from "./users.service.js";
-import { updateUsernameSchema, type UpdateUsernameSchema } from "@repo/common";
+import { updateUsernameSchema, updateBioSchema } from "@repo/common";
 
 export class UsersController {
 
@@ -38,12 +38,28 @@ export class UsersController {
         return res.status(200).json({ message, user: updateUser });
     }
 
+    static async bio(req: Request, res: Response) {
+        if (!req.user) throw new AppError(401, "Unauthorized");
+        const result = updateBioSchema.safeParse(req.body);
+        if (!result.success) throw new AppError(400, result.error.issues[0]?.message || "Invalid bio");
+        const user = await UsersService.updateBio(req.user.id, result.data.bio);
+        return res.json({ user });
+    }
+
+    static async profile(req: Request, res: Response) {
+        if (!req.user) throw new AppError(401, "Unauthorized");
+        const id = req.params.id;
+        if (typeof id !== "string") throw new AppError(400, "User ID is required");
+        const user = await UsersService.getPublicProfile(req.user.id, id);
+        return res.json({ user });
+    }
+
     static async searchUser(req: Request, res: Response) {
         const q = req.query.q;
 
         // return empty array if no search username provided
         if (!q || typeof q !== "string" || q.trim() === "") {
-            return res.status(200).json([]);
+            return res.status(200).json({ users: [] });
         }
 
         const userId = req.user?.id;

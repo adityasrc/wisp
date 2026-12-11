@@ -60,7 +60,7 @@ export class AuthService {
         }
     }
 
-    static async createToken(userId: string): Promise<string> {
+    static async createToken(userId: string, expiresIn = "1d"): Promise<string> {
         const JWT_SECRET = process.env.JWT_SECRET;
         if (!JWT_SECRET) {
             throw new AppError(500, "JWT_SECRET is not configured")
@@ -72,7 +72,7 @@ export class AuthService {
             .setProtectedHeader({ alg: "HS256" })
             .setSubject(userId)
             .setIssuedAt()
-            .setExpirationTime("1d")
+            .setExpirationTime(expiresIn)
             .sign(secret);
     }
 }

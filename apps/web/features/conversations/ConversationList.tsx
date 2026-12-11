@@ -3,6 +3,7 @@ import { getConversationTitle, getConversationAvatarUrl } from "./conversationDi
 import { Avatar } from "../../components/Avatar";
 
 interface ConversationListProps {
+    now: number;
     conversations: Conversation[];
     selectedConversationId?: string;
     onSelectConversation: (convo: Conversation) => void;
@@ -10,6 +11,7 @@ interface ConversationListProps {
 
 export function ConversationList({
     conversations,
+    now,
     selectedConversationId,
     onSelectConversation,
 }: ConversationListProps) {
@@ -27,6 +29,9 @@ export function ConversationList({
                 const isSelected = selectedConversationId === convo.id;
                 const avatarUrl = getConversationAvatarUrl(convo);
                 const title = getConversationTitle(convo);
+                const preview = convo.lastMessage;
+                const expired = preview?.expiresAt && Date.parse(preview.expiresAt) <= now;
+                const previewText = preview && !expired ? preview.content : "No recent message";
                 return (
                     <button
                         type="button"
@@ -36,15 +41,20 @@ export function ConversationList({
                             isSelected ? "bg-slate-200" : "hover:bg-slate-100"
                         }`}
                     >
-                        <Avatar name={title} url={avatarUrl} size="sm" />
+                        <Avatar userId={convo.partner?.id ?? convo.id} url={avatarUrl} size="sm" />
                         <div className="flex-1 min-w-0">
                             <div className={`text-sm text-slate-900 truncate ${isSelected ? "font-semibold" : "font-medium"}`}>
                                 {title}
                             </div>
                             <div className="text-xs text-slate-500 truncate mt-0.5">
-                                {convo.lastMessage?.content || "No messages yet"}
+                                {previewText}
                             </div>
                         </div>
+                        {convo.unreadCount > 0 && (
+                            <span aria-label={`${convo.unreadCount} unread messages`} className="rounded-full bg-neutral-800 px-2 py-0.5 text-xs text-white">
+                                {convo.unreadCount}
+                            </span>
+                        )}
                     </button>
                 );
             })}

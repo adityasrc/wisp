@@ -11,6 +11,7 @@ export const SERVER_EVENTS = {
     MESSAGE_NEW: "message:new",
     MESSAGE_EDITED: "message:edited",
     MESSAGE_EXPIRED: "message:expired",
+    REQUEST_SENT: "request:sent",
     REQUEST_RECEIVED: "request:received",
     REQUEST_ACCEPTED: "request:accepted",
     REQUEST_REJECTED: "request:rejected",

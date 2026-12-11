@@ -1,70 +1,65 @@
-import { useState, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../../lib/apiClient";
-import type { IncomingRequest } from "../../lib/types";
+import type { IncomingRequest, OutgoingRequest } from "../../lib/types";
 
-export function useRequests(onConversationCreated?: () => void) {
-    const [incomingRequests, setIncomingRequests] = useState<IncomingRequest[]>([]);
+export function useRequests() {
+    const [incomingRequests, setIncoming] = useState<IncomingRequest[]>([]);
+    const [outgoingRequests, setOutgoing] = useState<OutgoingRequest[]>([]);
+    const [busy, setBusy] = useState(false);
+    const [requestError, setRequestError] = useState("");
+    const timeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const latestFetch = useRef(0);
 
-    // fetch all pending requests received by this user
-    const fetchIncomingRequests = useCallback(async () => {
+    const finishRequest = useCallback(() => {
+        if (timeout.current) clearTimeout(timeout.current);
+        timeout.current = null;
+        setBusy(false);
+    }, []);
+
+    useEffect(() => () => {
+        if (timeout.current) clearTimeout(timeout.current);
+    }, []);
+
+    const fetchRequests = useCallback(async () => {
+        const sequence = ++latestFetch.current;
         try {
-            const data = await apiClient<{ request: IncomingRequest[] }>("/api/v1/requests/incoming");
-            setIncomingRequests(data.request || []);
-        } catch (err) {
-            console.error("Failed to fetch incoming requests", err);
+            const [incoming, outgoing] = await Promise.all([
+                apiClient<{ request: IncomingRequest[] }>("/api/v1/requests/incoming"),
+                apiClient<{ request: OutgoingRequest[] }>("/api/v1/requests/outgoing"),
+            ]);
+            if (sequence !== latestFetch.current) return;
+            setIncoming(incoming.request);
+            setOutgoing(outgoing.request);
+            setRequestError("");
+        } catch {
+            if (sequence === latestFetch.current) setRequestError("Could not refresh chat requests.");
         }
     }, []);
 
-    // accept request over websocket so both users get real-time request:accepted event
-    const acceptRequest = useCallback((requestId: string, socket: WebSocket | null) => {
-        if (!socket) return;
-
-        socket.send(
-            JSON.stringify({
-                type: "request:respond",
-                payload: {
-                    requestId,
-                    action: "ACCEPT",
-                },
-            })
-        );
-
-        // remove accepted request from incoming list
-        setIncomingRequests((prev) => prev.filter((req) => req.id !== requestId));
-
-        if (onConversationCreated) {
-            onConversationCreated();
+    function sendRequestAction(socket: WebSocket | null, type: string, payload: object) {
+        if (timeout.current) return;
+        if (socket?.readyState !== WebSocket.OPEN) {
+            setRequestError("Reconnect to manage requests.");
+            return;
         }
-    }, [onConversationCreated]);
+        try {
+            socket.send(JSON.stringify({ type, payload }));
+            setRequestError("");
+            setBusy(true);
+            timeout.current = setTimeout(async () => {
+                finishRequest();
+                await fetchRequests();
+                setRequestError("Confirmation timed out. Check the request list before retrying.");
+            }, 8000);
+        } catch {
+            setRequestError("Could not send the request. Please try again.");
+        }
+    }
 
-    // reject request over websocket
-    const rejectRequest = useCallback((requestId: string, socket: WebSocket | null) => {
-        if (!socket) return;
+    async function syncRequests() {
+        await fetchRequests();
+        finishRequest();
+    }
 
-        socket.send(
-            JSON.stringify({
-                type: "request:respond",
-                payload: {
-                    requestId,
-                    action: "REJECT",
-                },
-            })
-        );
-
-        // remove rejected request from incoming list
-        setIncomingRequests((prev) => prev.filter((req) => req.id !== requestId));
-    }, []);
-
-    // add live incoming request pushed over websocket
-    const addIncomingRequest = useCallback((request: IncomingRequest) => {
-        setIncomingRequests((prev) => [...prev, request]);
-    }, []);
-
-    return {
-        incomingRequests,
-        fetchIncomingRequests,
-        acceptRequest,
-        rejectRequest,
-        addIncomingRequest,
-    };
+    return { incomingRequests, outgoingRequests, busy, requestError, fetchRequests, finishRequest, sendRequestAction, syncRequests };
 }

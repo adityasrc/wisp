@@ -1,4 +1,4 @@
-const API_BASE_URL = "http://localhost:3001";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === "production" ? "" : "http://localhost:3001");
 
 // fetch wrapper to auto-attach cookies and handle json parsing
 export async function apiClient<T = unknown>(endpoint: string, options: RequestInit = {}): Promise<T> {

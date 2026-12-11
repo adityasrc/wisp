@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
+import { apiClient } from "../../lib/apiClient";
 import { useRouter } from "next/navigation";
 
 export default function Signup() {
@@ -15,28 +17,13 @@ export default function Signup() {
         e.preventDefault();
 
         try {
-            const response = await fetch("http://localhost:3001/api/v1/auth/register", {
+            await apiClient("/api/v1/auth/register", {
                 method: "POST",
-                credentials: "include",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                    username,
-                    password,
-                }),
+                body: JSON.stringify({ username, password }),
             });
-
-            const data = await response.json();
-            if (response.ok) {
-                router.push("/chats");
-            } else {
-                console.log(data.message);
-                setError(data.message);
-            }
-        } catch {
-            console.log("Signup Failed");
-            setError("Something went wrong");
+            router.push("/chats");
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Something went wrong");
         } finally {
             setLoading(false);
         }
@@ -51,6 +38,7 @@ export default function Signup() {
                 <label htmlFor="username">Enter your username</label>
                 <br />
                 <input
+                    id="username"
                     type="text"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
@@ -61,6 +49,7 @@ export default function Signup() {
                 <label htmlFor="password">Enter your password</label>
                 <br />
                 <input
+                    id="password"
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -72,6 +61,7 @@ export default function Signup() {
                 <button type="submit" disabled={loading}>
                     {loading ? "Creating Account..." : "Sign up"}
                 </button>
+                <p><Link className="underline" href="/login">Log in</Link></p>
             </form>
         </>
     );

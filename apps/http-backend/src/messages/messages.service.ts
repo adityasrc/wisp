@@ -11,6 +11,7 @@ export class MessageService {
             select: {
                 id: true,
                 senderId: true,
+                createdAt: true,
                 expiresAt: true,
             }
         });
@@ -24,8 +25,11 @@ export class MessageService {
             throw new AppError(403, "You can only edit your own messages");
         }
 
-        // check if message is expired
-        if (message.expiresAt && message.expiresAt < new Date()) {
+        if (message.createdAt.getTime() <= Date.now() - 15 * 60 * 1000) {
+            throw new AppError(400, "Messages can only be edited within 15 minutes of sending");
+        }
+
+        if (message.expiresAt && message.expiresAt <= new Date()) {
             throw new AppError(400, "Cannot edit an expired message");
         }
 
@@ -36,6 +40,7 @@ export class MessageService {
             select: {
                 id: true,
                 content: true,
+                conversationId: true,
                 createdAt: true,
                 updatedAt: true,
                 lifespan: true,

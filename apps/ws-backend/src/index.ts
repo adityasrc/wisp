@@ -1,3 +1,4 @@
+import { startExpiryWorker } from "./purgeExpiredMessages.js";
 import { authenticateSocket } from "./auth.js";
 import { WebSocketServer } from "ws";
 import { userManager } from "./userManager.js";
@@ -12,13 +13,17 @@ import {
 import { handleEditMessage, handleSendMessage } from "./handlers/messageHandlers.js";
 import { handleRespondRequest, handleSendRequest } from "./handlers/requestHandlers.js";
 
+const port = Number(process.env.PORT) || 5100;
+
 const wss = new WebSocketServer({
-  port: 5100,
+  port,
   host: "0.0.0.0",
 });
 
 wss.on("listening", () => {
-  console.log("WS listening on ws://localhost:5100");
+  const stopExpiryWorker = startExpiryWorker();
+  wss.once("close", stopExpiryWorker);
+  console.log(`WS listening on port ${port}`);
 });
 
 wss.on("connection", async function connection(socket, req) {
@@ -54,7 +59,10 @@ wss.on("connection", async function connection(socket, req) {
           if (!parsed.success) {
             userManager.sendToUser(userId, {
               type: SERVER_EVENTS.ERROR,
-              payload: { message: parsed.error.issues[0]?.message || "Invalid message payload" }
+              payload: {
+                message: parsed.error.issues[0]?.message || "Invalid message payload",
+                tempId: typeof message.payload?.tempId === "string" ? message.payload.tempId : undefined,
+              }
             });
             return;
           }

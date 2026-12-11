@@ -63,23 +63,28 @@ export async function getQueuedMessages(userId: string): Promise<ChatMessage[]> 
 
     const db = await openOutboxDB();
     return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, "readonly");
+        const tx = db.transaction(STORE_NAME, "readwrite");
         const store = tx.objectStore(STORE_NAME);
         const request = store.getAll();
+        const queued: ChatMessage[] = [];
 
         request.onsuccess = () => {
-            const allItems = (request.result || []) as ChatMessage[];
-            // scope to active user so switching accounts never flushes another user's drafts
-            const userItems = allItems.filter((item) => item.senderId === userId);
-            // sort oldest first to preserve fifo send order
-            userItems.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-            db.close();
-            resolve(userItems);
+            for (const message of request.result as ChatMessage[]) {
+                if (message.expiresAt && Date.parse(message.expiresAt) <= Date.now()) {
+                    store.delete(message.id);
+                } else if (message.senderId === userId) {
+                    queued.push(message);
+                }
+            }
         };
-
-        request.onerror = () => {
+        tx.oncomplete = () => {
             db.close();
-            reject(request.error);
+            queued.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+            resolve(queued);
+        };
+        tx.onabort = () => {
+            db.close();
+            reject(tx.error);
         };
     });
 }
